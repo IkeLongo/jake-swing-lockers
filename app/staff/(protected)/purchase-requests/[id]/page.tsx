@@ -102,13 +102,6 @@ function ClubCard({ item }: { item: PurchaseRequestDetailItem }) {
   const nameParts = [item.clubType, item.brand, item.model].filter(Boolean);
   const displayName = nameParts.length > 0 ? nameParts.join(" — ") : "Club";
 
-  const hasMetrics =
-    item.clubSpeed != null ||
-    item.ballSpeed != null ||
-    item.spinRate != null ||
-    item.carryDistance != null ||
-    item.totalDistance != null;
-
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
@@ -123,21 +116,16 @@ function ClubCard({ item }: { item: PurchaseRequestDetailItem }) {
       </div>
 
       <div className="px-5 py-4">
-        {hasMetrics ? (
-          <div className="flex flex-wrap gap-2">
-            <MetricPill label="Club Spd" value={fmtNum(item.clubSpeed)} unit="mph" />
-            <MetricPill label="Ball Spd" value={fmtNum(item.ballSpeed)} unit="mph" />
-            <MetricPill
-              label="Spin"
-              value={item.spinRate != null ? String(item.spinRate) : "—"}
-              unit="rpm"
-            />
-            <MetricPill label="Carry" value={fmtNum(item.carryDistance, 0)} unit="yds" />
-            <MetricPill label="Total" value={fmtNum(item.totalDistance, 0)} unit="yds" />
-          </div>
-        ) : (
-          <p className="font-body text-sm text-muted-foreground">No metrics recorded.</p>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <MetricPill label="Average Carry" value={fmtNum(item.carryDistance)} unit="yds" />
+          <MetricPill label="Average Total" value={fmtNum(item.totalDistance)} unit="yds" />
+          <MetricPill label="Ball Speed" value={fmtNum(item.ballSpeed)} unit="mph" />
+          <MetricPill
+            label="Average Height"
+            value={fmtNum(item.avgMaxHeight === null ? null : item.avgMaxHeight * 3.28084)}
+            unit="ft"
+          />
+        </div>
       </div>
     </div>
   );

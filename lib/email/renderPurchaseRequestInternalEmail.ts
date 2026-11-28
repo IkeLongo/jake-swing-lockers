@@ -12,6 +12,7 @@ export interface PurchaseRequestInternalEmailItem {
 export interface RenderPurchaseRequestInternalEmailOptions {
   purchaseRequestId: number;
   demoSessionId: number;
+  assignedStaffName: string;
   submittedAt: Date;
   updatedAt?: Date;
   client: {
@@ -77,6 +78,7 @@ export function renderPurchaseRequestInternalEmail(
   const {
     purchaseRequestId,
     demoSessionId,
+    assignedStaffName,
     submittedAt,
     updatedAt,
     client,
@@ -116,6 +118,7 @@ export function renderPurchaseRequestInternalEmail(
     "",
     `Request #:    ${purchaseRequestId}`,
     `Session #:    ${demoSessionId}`,
+    `Assigned staff: ${assignedStaffName}`,
     `Submitted:    ${formatDate(submittedAt)}`,
     ...(isUpdated && updatedAt ? [`Updated:      ${formatDate(updatedAt)}`] : []),
     "",
@@ -264,6 +267,10 @@ export function renderPurchaseRequestInternalEmail(
                 <tr>
                   <td style="padding:3px 16px 3px 0; font-size:13px; color:#6b7280; white-space:nowrap;">Demo Session #</td>
                   <td style="padding:3px 0; font-size:13px; color:#111827;">${demoSessionId}</td>
+                </tr>
+                <tr>
+                  <td style="padding:3px 16px 3px 0; font-size:13px; color:#6b7280; white-space:nowrap;">Assigned Staff</td>
+                  <td style="padding:3px 0; font-size:13px; color:#111827;">${escapeHtml(assignedStaffName)}</td>
                 </tr>
                 <tr>
                   <td style="padding:3px 16px 3px 0; font-size:13px; color:#6b7280; white-space:nowrap;">Submitted</td>

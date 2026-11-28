@@ -42,11 +42,10 @@ export interface PurchaseRequestDetailItem {
   brand: string | null;
   model: string | null;
   /** Metrics from ClubTestMetrics — null if not recorded */
-  clubSpeed: number | null;
   ballSpeed: number | null;
-  spinRate: number | null;
   carryDistance: number | null;
   totalDistance: number | null;
+  avgMaxHeight: number | null;
 }
 
 export interface PurchaseRequestEditableClub {
@@ -154,11 +153,10 @@ export async function getPurchaseRequestDetail(
               model: true,
               metrics: {
                 select: {
-                  clubSpeed: true,
                   ballSpeed: true,
-                  spinRate: true,
                   carryDistance: true,
                   totalDistance: true,
+                  avgMaxHeight: true,
                 },
               },
             },
@@ -177,15 +175,14 @@ export async function getPurchaseRequestDetail(
     estimatedPrice: item.estimatedPrice != null ? Number(item.estimatedPrice) : null,
     brand: item.demoClubTest.brand,
     model: item.demoClubTest.model,
-    clubSpeed: item.demoClubTest.metrics?.clubSpeed != null
-      ? Number(item.demoClubTest.metrics.clubSpeed) : null,
     ballSpeed: item.demoClubTest.metrics?.ballSpeed != null
       ? Number(item.demoClubTest.metrics.ballSpeed) : null,
-    spinRate: item.demoClubTest.metrics?.spinRate ?? null,
     carryDistance: item.demoClubTest.metrics?.carryDistance != null
       ? Number(item.demoClubTest.metrics.carryDistance) : null,
     totalDistance: item.demoClubTest.metrics?.totalDistance != null
       ? Number(item.demoClubTest.metrics.totalDistance) : null,
+    avgMaxHeight: item.demoClubTest.metrics?.avgMaxHeight != null
+      ? Number(item.demoClubTest.metrics.avgMaxHeight) : null,
   }));
 
   const prices = items.map((i) => i.estimatedPrice).filter((p): p is number => p != null);
