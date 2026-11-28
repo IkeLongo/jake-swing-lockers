@@ -11,6 +11,7 @@ const STAGE_STYLES: Record<
   needs_review: "border-accent/40 bg-accent/15 text-foreground",
   ready_to_send: "border-border bg-muted text-foreground",
   locker_sent: "border-primary/30 bg-primary/10 text-foreground",
+  locker_opened: "border-primary/40 bg-primary/15 text-foreground",
   considering_purchase: "border-accent/40 bg-accent/15 text-foreground",
   purchased: "border-primary/40 bg-primary/15 text-foreground",
   closed_no_purchase: "border-border bg-muted text-muted-foreground",

@@ -13,6 +13,7 @@ import {
   PurchaseRequestSubmitted,
 } from "@/app/swing-locker/_components/FittingPresentation";
 import { PurchaseRequestTrigger } from "./_components/PurchaseRequestTrigger";
+import LockerFirstViewTracker from "./_components/LockerFirstViewTracker";
 
 export default async function SessionDetailPage({
   params,
@@ -40,6 +41,7 @@ export default async function SessionDetailPage({
   return (
     <main className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 sm:py-10 lg:px-8">
       <div className="mx-auto max-w-7xl">
+        <LockerFirstViewTracker sessionId={sessionId} />
         <div className="mb-6">
           <Link
             href="/swing-locker/dashboard"

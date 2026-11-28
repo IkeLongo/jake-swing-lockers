@@ -4,6 +4,7 @@ export const FITTING_STAGES = [
   "needs_review",
   "ready_to_send",
   "locker_sent",
+  "locker_opened",
   "considering_purchase",
   "purchased",
   "closed_no_purchase",
@@ -15,6 +16,7 @@ export const FITTING_STAGE_LABELS: Record<FittingStage, string> = {
   needs_review: "Needs Review",
   ready_to_send: "Ready to Send",
   locker_sent: "Locker Sent",
+  locker_opened: "Locker Opened",
   considering_purchase: "Considering Purchase",
   purchased: "Purchased",
   closed_no_purchase: "Closed – No Purchase",
@@ -35,6 +37,7 @@ export interface FittingStageInput {
   status: string;
   needsRefinalization: boolean;
   accessInviteStatus: string | null;
+  lockerFirstViewedAt: Date | null;
   importBatchStatuses?: readonly string[];
   purchaseRequests: readonly { status: string }[];
 }
@@ -113,6 +116,12 @@ export function resolveFittingStage(
     requestStatuses.every((status) => status === "closed_lost")
   ) {
     stage = "closed_no_purchase";
+  } else if (
+    isFinalized &&
+    fitting.lockerFirstViewedAt !== null &&
+    fitting.lockerFirstViewedAt !== undefined
+  ) {
+    stage = "locker_opened";
   } else if (isFinalized && fitting.accessInviteStatus === "sent") {
     stage = "locker_sent";
   } else if (isFinalized) {

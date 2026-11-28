@@ -99,6 +99,7 @@ model DemoSession {
   accessInviteQueuedAt     DateTime?
   accessInviteSentAt       DateTime?
   accessInviteError        String?   @db.Text
+  lockerFirstViewedAt      DateTime?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 

@@ -10,6 +10,7 @@ function fitting(overrides: Partial<FittingStageInput> = {}): FittingStageInput 
     status: "finalized",
     needsRefinalization: false,
     accessInviteStatus: null,
+    lockerFirstViewedAt: null,
     purchaseRequests: [],
     ...overrides,
   };
@@ -48,6 +49,70 @@ test("pending and failed invitations remain operational conditions", () => {
 
 test("a successful invitation resolves to Locker Sent", () => {
   assert.equal(resolveFittingStage(fitting({ accessInviteStatus: "sent" })).stage, "locker_sent");
+});
+
+test("a recorded view resolves finalized fittings to Locker Opened", () => {
+  const lockerOpened = new Date("2026-11-29T12:00:00.000Z");
+  assert.equal(
+    resolveFittingStage(fitting({ lockerFirstViewedAt: lockerOpened })).stage,
+    "locker_opened",
+  );
+  assert.equal(
+    resolveFittingStage(
+      fitting({
+        accessInviteStatus: "sent",
+        lockerFirstViewedAt: lockerOpened,
+      }),
+    ).stage,
+    "locker_opened",
+  );
+});
+
+test("purchase request stages remain above Locker Opened", () => {
+  const lockerFirstViewedAt = new Date("2026-11-29T12:00:00.000Z");
+  for (const [status, expected] of [
+    ["new_request", "considering_purchase"],
+    ["purchased", "purchased"],
+    ["closed_lost", "closed_no_purchase"],
+  ] as const) {
+    assert.equal(
+      resolveFittingStage(
+        fitting({
+          lockerFirstViewedAt,
+          purchaseRequests: [{ status }],
+        }),
+      ).stage,
+      expected,
+      status,
+    );
+  }
+});
+
+test("Locker Opened preserves operational conditions", () => {
+  const result = resolveFittingStage(
+    fitting({
+      needsRefinalization: true,
+      accessInviteStatus: "failed",
+      lockerFirstViewedAt: new Date("2026-11-29T12:00:00.000Z"),
+    }),
+  );
+
+  assert.equal(result.stage, "locker_opened");
+  assert.ok(result.operationalConditions.includes("needs_refinalization"));
+  assert.ok(result.operationalConditions.includes("invitation_failed"));
+});
+
+test("historical null view timestamps preserve invitation-based stages", () => {
+  assert.equal(
+    resolveFittingStage(
+      fitting({ accessInviteStatus: "sent", lockerFirstViewedAt: null }),
+    ).stage,
+    "locker_sent",
+  );
+  assert.equal(
+    resolveFittingStage(fitting({ lockerFirstViewedAt: null })).stage,
+    "ready_to_send",
+  );
 });
 
 test("re-finalization is reported without erasing invitation or purchase progress", () => {
@@ -183,7 +248,11 @@ test("a non-finalized fitting without review work has no fitting stage", () => {
 test("fittings linked to the same opportunity resolve independently", () => {
   const lockerSent = fitting({ accessInviteStatus: "sent" });
   const considering = fitting({ purchaseRequests: [{ status: "reviewing" }] });
+  const opened = fitting({
+    lockerFirstViewedAt: new Date("2026-11-29T12:00:00.000Z"),
+  });
 
   assert.equal(resolveFittingStage(lockerSent).stage, "locker_sent");
   assert.equal(resolveFittingStage(considering).stage, "considering_purchase");
+  assert.equal(resolveFittingStage(opened).stage, "locker_opened");
 });

@@ -85,6 +85,7 @@ test("history rows show independent fitting stages within one opportunity group"
         status: "finalized",
         needsRefinalization: false,
         accessInviteStatus: "sent",
+        lockerFirstViewedAt: new Date("2026-11-29T12:00:00.000Z"),
         purchaseRequests: [],
       }),
       importBatches: [],
@@ -103,6 +104,7 @@ test("history rows show independent fitting stages within one opportunity group"
         status: "finalized",
         needsRefinalization: false,
         accessInviteStatus: "sent",
+        lockerFirstViewedAt: null,
         purchaseRequests: [{ status: "new_request" }],
       }),
       importBatches: [],
@@ -121,6 +123,7 @@ test("history rows show independent fitting stages within one opportunity group"
         status: "finalized",
         needsRefinalization: false,
         accessInviteStatus: null,
+        lockerFirstViewedAt: null,
         purchaseRequests: [],
       }),
       importBatches: [],
@@ -153,7 +156,7 @@ test("history rows show independent fitting stages within one opportunity group"
   assert.match(markup, /#shared-/);
   assert.match(markup, /Unassigned Sessions/);
   assert.match(markup, />View<\/button>/);
-  assert.match(markup, /Locker Sent/);
+  assert.match(markup, /Locker Opened/);
   assert.match(markup, /Considering Purchase/);
   assert.doesNotMatch(markup, /\(\d+ sessions?\)/);
   assert.doesNotMatch(markup, /Demo Submitted|Active|Inactive|Golf Demo Sales Pipeline/);

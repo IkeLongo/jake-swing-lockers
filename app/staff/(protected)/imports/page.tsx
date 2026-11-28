@@ -93,6 +93,7 @@ export default async function StaffImportsPage({
       needsRefinalization: true,
       demoDate: true,
       accessInviteStatus: true,
+      lockerFirstViewedAt: true,
       ghlOpportunityId: true,
       purchaseRequests: {
         select: { status: true },
@@ -190,6 +191,7 @@ export default async function StaffImportsPage({
       status: session.status,
       needsRefinalization: session.needsRefinalization,
       accessInviteStatus: session.accessInviteStatus,
+      lockerFirstViewedAt: session.lockerFirstViewedAt,
       importBatchStatuses: [
         ...session.importBatches.map((batch) => batch.status),
         ...(reviewableImportStatusesBySessionId.get(session.id) ?? []),

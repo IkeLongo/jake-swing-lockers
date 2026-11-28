@@ -78,6 +78,7 @@ export default async function ImportMapPage({
             status: true,
             needsRefinalization: true,
             notes: true,
+            lockerFirstViewedAt: true,
             assignedStaffUser: {
               select: { id: true, name: true, isActive: true },
             },
@@ -158,6 +159,7 @@ export default async function ImportMapPage({
         status: batch.demoSession.status,
         needsRefinalization: batch.demoSession.needsRefinalization,
         accessInviteStatus: batch.demoSession.accessInviteStatus,
+        lockerFirstViewedAt: batch.demoSession.lockerFirstViewedAt,
         importBatchStatuses: batch.demoSession.importBatches.map(
           (importBatch) => importBatch.status,
         ),
