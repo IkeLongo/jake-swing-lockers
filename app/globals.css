@@ -20,6 +20,8 @@
   --primary: var(--forest);
   --primary-hover: var(--fairway);
   --primary-foreground: var(--warm-white);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
   --accent: var(--gold);
 
   --card: #ffffff;
@@ -68,6 +70,8 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent: var(--accent);
 
   --color-card: var(--card);

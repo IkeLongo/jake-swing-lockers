@@ -38,6 +38,17 @@ Example:
 
 ---
 
+### Destructive
+**Variables:** `--destructive` / `--destructive-foreground`
+
+Use for destructive actions and their warning or error states. Pair the background
+and foreground tokens on filled actions:
+
+Example:
+`bg-destructive text-destructive-foreground`
+
+---
+
 ### Accent — Gold
 **Variable:** `--accent` / `--gold`  
 **Hex:** `#C6A15B`

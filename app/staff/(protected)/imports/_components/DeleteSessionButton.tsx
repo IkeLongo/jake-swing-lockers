@@ -122,8 +122,8 @@ export default function DeleteSessionButton({
       <button
         type="button"
         onClick={openModal}
-        aria-label="Delete session"
-        className="flex items-center justify-center text-slate-300 hover:text-red-600 transition-colors"
+        aria-label="Delete fitting"
+        className="flex items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -154,15 +154,15 @@ export default function DeleteSessionButton({
           }}
         >
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div className="absolute inset-0 bg-foreground/50 backdrop-blur-sm" />
 
           {/* Panel */}
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
+          <div className="relative z-10 w-full max-w-md rounded-2xl bg-card text-card-foreground shadow-xl ring-1 ring-border">
             {/* Header */}
-            <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100">
+            <div className="flex items-start gap-3 border-b border-border px-6 py-5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-destructive/10">
                 <svg
-                  className="h-5 w-5 text-red-600"
+                  className="h-5 w-5 text-destructive"
                   viewBox="0 0 20 20"
                   fill="currentColor"
                   aria-hidden="true"
@@ -177,13 +177,12 @@ export default function DeleteSessionButton({
               <div>
                 <h2
                   id="delete-modal-title"
-                  className="text-base font-semibold text-slate-900 font-heading"
+                  className="font-heading text-base font-semibold text-foreground"
                 >
-                  Delete Demo Session?
+                  Delete Fitting?
                 </h2>
-                <p className="mt-1 text-sm text-slate-500 font-body">
-                  You are about to permanently delete this demo session and all
-                  associated staged import data.
+                <p className="mt-1 font-body text-sm text-muted-foreground">
+                  Deleting this fitting removes its associated staged import data.
                 </p>
               </div>
             </div>
@@ -191,21 +190,21 @@ export default function DeleteSessionButton({
             {/* Session details */}
             <div className="px-6 py-5 space-y-3">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm font-body">
-                <dt className="font-semibold text-slate-500">Golfer</dt>
-                <dd className="text-slate-900">{clientName}</dd>
-                <dt className="font-semibold text-slate-500">Demo Date</dt>
-                <dd className="text-slate-900">{demoDate}</dd>
-                <dt className="font-semibold text-slate-500">Status</dt>
+                <dt className="font-semibold text-muted-foreground">Fitting</dt>
+                <dd className="text-foreground">{clientName}</dd>
+                <dt className="font-semibold text-muted-foreground">Fitting Date</dt>
+                <dd className="text-foreground">{demoDate}</dd>
+                <dt className="font-semibold text-muted-foreground">Status</dt>
                 <dd>
                   <span
-                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
+                    className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
                       status === "finalized"
-                        ? "bg-emerald-100 text-emerald-700"
+                        ? "border-primary/20 bg-primary/10 text-primary"
                         : status === "reviewing"
-                          ? "bg-yellow-100 text-yellow-700"
+                          ? "border-accent/30 bg-accent/10 text-foreground"
                           : status === "failed"
-                            ? "bg-red-100 text-red-700"
-                            : "bg-slate-100 text-slate-500"
+                            ? "border-destructive/20 bg-destructive/10 text-destructive"
+                            : "border-border bg-muted text-muted-foreground"
                     }`}
                   >
                     {STATUS_LABEL[status] ?? status}
@@ -215,30 +214,26 @@ export default function DeleteSessionButton({
 
               {/* Extra warning for finalized sessions */}
               {isFinalized && (
-                <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3">
-                  <p className="text-sm font-semibold text-red-700 font-body">
-                    Warning: this session has been finalized.
-                  </p>
-                  <p className="mt-0.5 text-sm text-red-600 font-body">
-                    Deleting it will also remove the Swing Locker club data.
-                    This cannot be undone.
+                <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3">
+                  <p className="font-body text-sm font-semibold text-destructive">
+                    The finalized club results shown in the Swing Locker will also be
+                    deleted.
                   </p>
                 </div>
               )}
 
-              <p className="text-xs text-slate-400 font-body pt-1">
-                This action cannot be undone. The golfer profile will be
-                preserved.
+              <p className="pt-1 font-body text-xs text-muted-foreground">
+                This action cannot be undone. The customer profile will be preserved.
               </p>
 
               {/* Typed confirmation */}
               <div className="pt-1">
                 <label
                   htmlFor="delete-confirm-input"
-                  className="block text-sm font-semibold text-slate-700 font-body mb-1.5"
+                  className="mb-1.5 block font-body text-sm font-semibold text-foreground"
                 >
                   To confirm, type{" "}
-                  <span className="font-mono text-red-600">DELETE</span>
+                  <span className="font-mono text-destructive">DELETE</span>
                 </label>
                 <input
                   ref={inputRef}
@@ -256,23 +251,28 @@ export default function DeleteSessionButton({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="DELETE"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-mono text-slate-900 placeholder-slate-300 shadow-xs outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100 disabled:bg-slate-50 disabled:text-slate-400"
+                  className="w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground shadow-xs outline-none transition placeholder:text-muted-foreground/50 focus:border-destructive focus:ring-2 focus:ring-destructive/20 disabled:bg-muted disabled:text-muted-foreground"
                 />
               </div>
 
               {/* Error */}
               {error && (
-                <p className="text-sm text-red-600 font-body">{error}</p>
+                <p
+                  className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 font-body text-sm text-destructive"
+                  role="alert"
+                >
+                  {error}
+                </p>
               )}
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+            <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">
               <button
                 type="button"
                 onClick={closeModal}
                 disabled={loading}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors disabled:opacity-50 font-body"
+                className="rounded-lg border border-border bg-card px-4 py-2 font-body text-sm font-semibold text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -280,9 +280,10 @@ export default function DeleteSessionButton({
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={!canConfirm}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-red-700 transition-colors disabled:cursor-not-allowed disabled:opacity-40 font-body"
+                aria-busy={loading}
+                className="rounded-lg bg-destructive px-4 py-2 font-body text-sm font-semibold text-destructive-foreground shadow-xs transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-foreground disabled:shadow-none disabled:opacity-100 disabled:hover:bg-muted"
               >
-                {loading ? "Deleting…" : "Delete Session"}
+                {loading ? "Deleting…" : "Delete Fitting"}
               </button>
             </div>
           </div>
