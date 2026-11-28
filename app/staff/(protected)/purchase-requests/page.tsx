@@ -1,5 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import {
+  STAFF_SESSION_COOKIE,
+  verifyStaffSessionToken,
+} from "@/lib/auth/session";
 import { listAllPurchaseRequests } from "@/lib/queries/purchase-requests";
 import { PurchaseRequestsTable } from "./_components/PurchaseRequestsTable";
 
@@ -9,6 +16,18 @@ export const metadata: Metadata = {
 };
 
 export default async function PurchaseRequestsPage() {
+  const sessionCookie = (await cookies()).get(STAFF_SESSION_COOKIE)?.value;
+  const sessionResult = sessionCookie
+    ? verifyStaffSessionToken(sessionCookie)
+    : null;
+  if (!sessionResult?.valid) redirect("/staff/login");
+
+  const currentStaffUser = await db.staffUser.findUnique({
+    where: { id: sessionResult.payload.staffUserId },
+    select: { id: true, isActive: true },
+  });
+  if (!currentStaffUser?.isActive) redirect("/staff/login");
+
   const debugDatesEnabled = process.env.NEXT_PUBLIC_DEBUG_DATES === "true";
   const requests = await listAllPurchaseRequests();
   const requestsForClient = requests.map((request) => {
@@ -54,7 +73,10 @@ export default async function PurchaseRequestsPage() {
       </div>
 
       {/* ── Table ───────────────────────────────────────────────────────────── */}
-      <PurchaseRequestsTable initialRequests={requestsForClient} />
+      <PurchaseRequestsTable
+        initialRequests={requestsForClient}
+        currentStaffUserId={currentStaffUser.id}
+      />
     </>
   );
 }

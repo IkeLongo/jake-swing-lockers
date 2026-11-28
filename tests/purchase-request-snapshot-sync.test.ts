@@ -11,6 +11,7 @@ test("purchase request edits preserve customer notes and staff-note-only writes 
   let replacementData: unknown;
   const updateCalls: unknown[] = [];
   let storedStatus = "quote_sent";
+  const inactiveOwner = { id: 42, name: "Taylor Staff", isActive: false };
   const fake = {
     async $transaction<T>(fn: (tx: never) => Promise<T>) { return fn(fake as never); },
     purchaseRequest: {
@@ -26,13 +27,47 @@ test("purchase request edits preserve customer notes and staff-note-only writes 
             golfClientId: 1,
             demoSessionId: 7,
             golfClient: { firstName: "Alex", lastName: "Golfer", email: null, phone: null },
-            demoSession: { demoDate: new Date("2026-01-01T00:00:00Z"), status: "finalized", clubTests: [] },
+            demoSession: {
+              demoDate: new Date("2026-01-01T00:00:00Z"),
+              status: "finalized",
+              assignedStaffUser: inactiveOwner,
+              clubTests: [],
+            },
             items: [],
           };
         }
         return select.items
           ? { id: 8, status: storedStatus, demoSessionId: 7, items: [{ demoClubTestId: 11 }] }
           : { demoSessionId: 7 };
+      },
+      async findMany() {
+        const baseRow = {
+          status: storedStatus,
+          notes: null,
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+          golfClientId: 1,
+          demoSessionId: 7,
+          golfClient: { firstName: "Alex", lastName: "Golfer", email: null },
+          _count: { items: 1 },
+        };
+        return [
+          {
+            ...baseRow,
+            id: 8,
+            demoSession: {
+              demoDate: new Date("2026-01-01T00:00:00Z"),
+              assignedStaffUser: inactiveOwner,
+            },
+          },
+          {
+            ...baseRow,
+            id: 9,
+            demoSession: {
+              demoDate: new Date("2026-01-02T00:00:00Z"),
+              assignedStaffUser: null,
+            },
+          },
+        ];
       },
       async update({ data }: { data: unknown }) {
         replacementData = data;
@@ -72,12 +107,18 @@ test("purchase request edits preserve customer notes and staff-note-only writes 
     updatePurchaseRequestStaffNotes,
     updatePurchaseRequestStatus,
     getPurchaseRequestDetail,
+    listAllPurchaseRequests,
   } = await import("../lib/queries/purchase-requests");
 
   const historicalRequest = await getPurchaseRequestDetail(8);
   assert.equal(historicalRequest?.notes, "Original customer note");
   assert.equal(historicalRequest?.staffNotes, null);
   assert.equal(historicalRequest?.status, "quote_sent");
+  assert.deepEqual(historicalRequest?.demoSession.assignedStaffUser, inactiveOwner);
+
+  const summaries = await listAllPurchaseRequests();
+  assert.deepEqual(summaries[0]?.assignedStaffUser, inactiveOwner);
+  assert.equal(summaries[1]?.assignedStaffUser, null);
 
   const replacement = await replacePurchaseRequestItems(8, {
     demoClubTestIds: [11, 12], staffNotes: "Internal follow-up",

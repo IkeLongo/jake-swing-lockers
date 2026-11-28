@@ -58,6 +58,9 @@ const SESSION_STATUS_STYLES: Record<string, string> = {
   failed: "bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200",
 };
 
+const DETAIL_LINK_CLASSES =
+  "font-body text-sm font-medium text-foreground underline underline-offset-2 decoration-border hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
@@ -151,6 +154,10 @@ export default async function PurchaseRequestDetailPage({
     [client.firstName, client.lastName].filter(Boolean).join(" ") ||
     client.email ||
     `Client #${request.golfClientId}`;
+  const missingPriceCount = items.filter((item) => item.estimatedPrice == null).length;
+  const showEstimatedSubtotal =
+    items.length > 0 &&
+    (estimatedSubtotal != null || missingPriceCount > 0);
 
   return (
     <>
@@ -158,7 +165,7 @@ export default async function PurchaseRequestDetailPage({
       <div className="mb-6">
         <Link
           href="/staff/purchase-requests"
-          className="font-body text-sm text-primary hover:text-primary-hover underline underline-offset-2"
+          className={DETAIL_LINK_CLASSES}
         >
           ← Back to Purchase Requests
         </Link>
@@ -192,8 +199,29 @@ export default async function PurchaseRequestDetailPage({
         <SectionCard title="Customer">
           <div className="flex flex-col gap-2.5">
             <DetailRow label="Name" value={clientName} />
-            <DetailRow label="Email" value={client.email} />
-            <DetailRow label="Phone" value={fmtPhone(client.phone)} />
+            <DetailRow
+              label="Email"
+              value={
+                client.email ? (
+                  <a href={`mailto:${client.email}`} className={DETAIL_LINK_CLASSES}>
+                    {client.email}
+                  </a>
+                ) : null
+              }
+            />
+            <DetailRow
+              label="Phone"
+              value={
+                client.phone ? (
+                  <a
+                    href={`tel:${client.phone.replace(/[^\d+]/g, "")}`}
+                    className={DETAIL_LINK_CLASSES}
+                  >
+                    {fmtPhone(client.phone)}
+                  </a>
+                ) : null
+              }
+            />
           </div>
         </SectionCard>
 
@@ -214,11 +242,31 @@ export default async function PurchaseRequestDetailPage({
               }
             />
             <DetailRow
+              label="Assigned Staff"
+              value={
+                demoSession.assignedStaffUser ? (
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span>
+                      {demoSession.assignedStaffUser.name?.trim() ||
+                        `Staff member #${demoSession.assignedStaffUser.id}`}
+                    </span>
+                    {!demoSession.assignedStaffUser.isActive && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                        Inactive
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  "Unassigned"
+                )
+              }
+            />
+            <DetailRow
               label="Fitting"
               value={
                 <Link
                   href={`/staff/imports`}
-                  className="font-body text-sm text-primary hover:text-primary-hover underline underline-offset-2"
+                  className={DETAIL_LINK_CLASSES}
                 >
                   View Fitting →
                 </Link>
@@ -250,13 +298,43 @@ export default async function PurchaseRequestDetailPage({
         </div>
 
         {/* ── Pricing summary ───────────────────────────────────────────────── */}
-        {estimatedSubtotal != null && (
-          <div className="rounded-xl border border-green-200 bg-green-100 dark:border-green-900/30 dark:bg-green-950/20 px-5 py-4 flex items-center justify-between shadow-sm">
-            <p className="font-body text-sm font-semibold text-green-900 dark:text-green-200">
-              Estimated Subtotal
-            </p>
-            <p className="font-heading text-xl font-bold text-green-900 dark:text-green-200 tabular-nums">
-              {fmtPrice(estimatedSubtotal)}
+        {showEstimatedSubtotal && (
+          <div
+            className={`flex flex-col items-start justify-between gap-3 rounded-xl border px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:gap-4 ${
+              missingPriceCount > 0
+                ? "border-amber-200 bg-amber-100 dark:border-amber-900/30 dark:bg-amber-950/20"
+                : "border-green-200 bg-green-100 dark:border-green-900/30 dark:bg-green-950/20"
+            }`}
+          >
+            <div>
+              <p
+                className={`font-body text-sm font-semibold ${
+                  missingPriceCount > 0
+                    ? "text-amber-900 dark:text-amber-200"
+                    : "text-green-900 dark:text-green-200"
+                }`}
+              >
+                Estimated Subtotal
+                {missingPriceCount > 0 && " (Incomplete)"}
+              </p>
+              {missingPriceCount > 0 && (
+                <p className="mt-1 font-body text-xs text-amber-800 dark:text-amber-300">
+                  {missingPriceCount} requested club{" "}
+                  {missingPriceCount === 1 ? "price is" : "prices are"} unavailable;
+                  subtotal includes priced clubs only.
+                </p>
+              )}
+            </div>
+            <p
+              className={`shrink-0 font-heading text-xl font-bold tabular-nums ${
+                missingPriceCount > 0
+                  ? "text-amber-900 dark:text-amber-200"
+                  : "text-green-900 dark:text-green-200"
+              }`}
+            >
+              {estimatedSubtotal != null
+                ? fmtPrice(estimatedSubtotal)
+                : "Unavailable"}
             </p>
           </div>
         )}

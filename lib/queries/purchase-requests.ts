@@ -19,6 +19,11 @@ export interface PurchaseRequestSummary {
   demoSessionId: number;
   clientName: string;
   demoDate: Date;
+  assignedStaffUser: {
+    id: number;
+    name: string | null;
+    isActive: boolean;
+  } | null;
   itemCount: number;
   dateDebug?: {
     rawDemoDateFromDb: string;
@@ -74,6 +79,11 @@ export interface PurchaseRequestDetail {
   demoSession: {
     demoDate: Date;
     status: string;
+    assignedStaffUser: {
+      id: number;
+      name: string | null;
+      isActive: boolean;
+    } | null;
   };
   items: PurchaseRequestDetailItem[];
   availableClubs: PurchaseRequestEditableClub[];
@@ -127,6 +137,9 @@ export async function getPurchaseRequestDetail(
         select: {
           demoDate: true,
           status: true,
+          assignedStaffUser: {
+            select: { id: true, name: true, isActive: true },
+          },
           clubTests: {
             orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
             select: {
@@ -401,7 +414,12 @@ export async function listAllPurchaseRequests(): Promise<PurchaseRequestSummary[
         select: { firstName: true, lastName: true, email: true },
       },
       demoSession: {
-        select: { demoDate: true },
+        select: {
+          demoDate: true,
+          assignedStaffUser: {
+            select: { id: true, name: true, isActive: true },
+          },
+        },
       },
       _count: { select: { items: true } },
     },
@@ -430,6 +448,7 @@ export async function listAllPurchaseRequests(): Promise<PurchaseRequestSummary[
       demoSessionId: row.demoSessionId,
       clientName,
       demoDate: row.demoSession.demoDate,
+      assignedStaffUser: row.demoSession.assignedStaffUser,
       itemCount: row._count.items,
       ...(debugDatesEnabled ? { dateDebug: { rawDemoDateFromDb } } : {}),
     };
