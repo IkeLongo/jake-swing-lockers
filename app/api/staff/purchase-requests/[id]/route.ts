@@ -10,6 +10,7 @@ import {
 import { getPurchaseRequestEditSideEffectWarnings } from "@/lib/purchase-request-workflow";
 import {
   replacePurchaseRequestItems,
+  updatePurchaseRequestStaffNotes,
   updatePurchaseRequestStatus,
 } from "@/lib/queries/purchase-requests";
 import { deliverPurchaseRequestEmails } from "@/lib/ghl/deliverPurchaseRequestEmails";
@@ -141,6 +142,11 @@ export async function PATCH(
     return NextResponse.json({ error: "Purchase request not found" }, { status: 404 });
   }
 
+  if (parsed.data.mode === "staff_notes_only") {
+    const updated = await updatePurchaseRequestStaffNotes(id, parsed.data.staffNotes);
+    return NextResponse.json({ id: updated.id, status: updated.status });
+  }
+
   // Status-only updates are always allowed, even from locked statuses.
   if (parsed.data.mode === "status_only") {
     const updated = await updatePurchaseRequestStatus(id, parsed.data.status);
@@ -157,12 +163,12 @@ export async function PATCH(
     return NextResponse.json({ id: updated.id, status: updated.status, warnings });
   }
 
-  // Full edits (clubs/notes) are only allowed from editable statuses.
+  // Club edits are only allowed from editable statuses.
   if (isPurchaseRequestLockedStatus(existing.status)) {
     return NextResponse.json(
       {
         error:
-          "Club and request note edits are blocked in final statuses (purchased, fulfilled, closed_lost). You may still update the request status.",
+          "Club edits are blocked in final statuses (purchased, fulfilled, closed_lost). Staff notes and status may still be updated.",
       },
       { status: 409 }
     );
@@ -170,7 +176,7 @@ export async function PATCH(
 
   const replacement = await replacePurchaseRequestItems(id, {
     demoClubTestIds: parsed.data.clubIds,
-    notes: parsed.data.notes,
+    staffNotes: parsed.data.staffNotes,
     ...(parsed.data.status ? { status: parsed.data.status } : {}),
   });
 

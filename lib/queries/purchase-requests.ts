@@ -60,6 +60,7 @@ export interface PurchaseRequestDetail {
   id: number;
   status: string;
   notes: string | null;
+  staffNotes: string | null;
   createdAt: Date;
   updatedAt: Date;
   golfClientId: number;
@@ -81,7 +82,7 @@ export interface PurchaseRequestDetail {
 
 export interface ReplacePurchaseRequestItemsInput {
   demoClubTestIds: number[];
-  notes: string | null;
+  staffNotes?: string | null;
   status?: PurchaseRequestStatus;
 }
 
@@ -114,6 +115,7 @@ export async function getPurchaseRequestDetail(
       id: true,
       status: true,
       notes: true,
+      staffNotes: true,
       createdAt: true,
       updatedAt: true,
       golfClientId: true,
@@ -205,6 +207,7 @@ export async function getPurchaseRequestDetail(
     id: row.id,
     status: row.status,
     notes: row.notes,
+    staffNotes: row.staffNotes,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     golfClientId: row.golfClientId,
@@ -218,8 +221,8 @@ export async function getPurchaseRequestDetail(
 }
 
 /**
- * Replaces all purchase request items and updates notes (and optional status)
- * in a single transaction. Item IDs are validated against the request's
+ * Replaces all purchase request items and optionally updates staff notes and
+ * status in a single transaction. Item IDs are validated against the request's
  * existing demoSessionId.
  */
 export async function replacePurchaseRequestItems(
@@ -295,7 +298,7 @@ export async function replacePurchaseRequestItems(
     const updated = await tx.purchaseRequest.update({
       where: { id },
       data: {
-        notes: input.notes,
+        ...(input.staffNotes !== undefined ? { staffNotes: input.staffNotes } : {}),
         ...(input.status ? { status: input.status } : {}),
         items: {
           deleteMany: { demoClubTestId: { notIn: uniqueIds } },
@@ -312,6 +315,17 @@ export async function replacePurchaseRequestItems(
       status: updated.status,
       opportunityId,
     };
+  });
+}
+
+export async function updatePurchaseRequestStaffNotes(
+  id: number,
+  staffNotes: string | null
+): Promise<{ id: number; status: string }> {
+  return db.purchaseRequest.update({
+    where: { id },
+    data: { staffNotes },
+    select: { id: true, status: true },
   });
 }
 

@@ -9,7 +9,8 @@ import type { PurchaseRequestDetail } from "@/lib/queries/purchase-requests";
 const requestDetail: PurchaseRequestDetail = {
   id: 42,
   status: "new_request",
-  notes: null,
+  notes: "Customer-provided note",
+  staffNotes: "PRIVATE staff follow-up",
   createdAt: new Date("2026-01-02T10:00:00Z"),
   updatedAt: new Date("2026-01-02T10:00:00Z"),
   golfClientId: 7,
@@ -86,7 +87,10 @@ test("sends customer and internal notifications with owner name and staff link",
   for (const message of internalMessages) {
     assert.match(message.message, /Assigned staff: Jamie Smith/);
     assert.match(message.message, /\/staff\/purchase-requests\/42/);
+    assert.doesNotMatch(message.message, /PRIVATE staff follow-up/);
   }
+  assert.match(messages[0]!.message, /Customer-provided note/);
+  assert.doesNotMatch(messages[0]!.message, /PRIVATE staff follow-up/);
 });
 
 test("deduplicates business and assigned staff recipients case-insensitively", async () => {

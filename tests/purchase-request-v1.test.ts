@@ -30,7 +30,7 @@ test("locked statuses are enforced", () => {
 test("edit payload validation accepts full edits and canonical status", () => {
   const parsed = parsePurchaseRequestEditPayload({
     clubIds: [11, 12, 11],
-    notes: "  add driver  ",
+    staffNotes: "  follow up next week  ",
     status: "reviewing",
   });
 
@@ -40,15 +40,43 @@ test("edit payload validation accepts full edits and canonical status", () => {
   if (parsed.data.mode !== "full_edit") return;
 
   assert.deepEqual(parsed.data.clubIds, [11, 12]);
-  assert.equal(parsed.data.notes, "add driver");
+  assert.equal(parsed.data.staffNotes, "follow up next week");
   assert.equal(parsed.data.status, "reviewing");
+});
+
+test("staff-note-only edits normalize text and accept clearing notes", () => {
+  const parsed = parsePurchaseRequestEditPayload({ staffNotes: "  call customer  " });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.deepEqual(parsed.data, {
+    mode: "staff_notes_only",
+    staffNotes: "call customer",
+  });
+
+  const cleared = parsePurchaseRequestEditPayload({ staffNotes: "   " });
+  assert.equal(cleared.ok, true);
+  if (!cleared.ok) return;
+  assert.deepEqual(cleared.data, { mode: "staff_notes_only", staffNotes: null });
+});
+
+test("staff edits cannot overwrite customer notes and staff notes have a length limit", () => {
+  const customerNotes = parsePurchaseRequestEditPayload({
+    clubIds: [11],
+    notes: "replacement customer note",
+  });
+  assert.equal(customerNotes.ok, false);
+
+  const tooLong = parsePurchaseRequestEditPayload({
+    staffNotes: "x".repeat(5001),
+  });
+  assert.equal(tooLong.ok, false);
 });
 
 test("edit payload validation rejects invalid status and empty items", () => {
   const badStatus = parsePurchaseRequestEditPayload({ status: "not_real" });
   assert.equal(badStatus.ok, false);
 
-  const emptyItems = parsePurchaseRequestEditPayload({ clubIds: [], notes: "" });
+  const emptyItems = parsePurchaseRequestEditPayload({ clubIds: [], staffNotes: "" });
   assert.equal(emptyItems.ok, false);
 });
 
@@ -107,12 +135,12 @@ test("status-only edit can be sent from locked/final status", () => {
   assert.equal(statusOnly.data.status, "closed_lost");
 });
 
-test("club/note edit blocked from locked/final status by API", () => {
-  // This test validates the API logic; club/note edits should trigger 409
+test("club edits are blocked from locked/final status by API", () => {
+  // This test validates the API logic; club edits should trigger 409
   // when current status is locked, even if payload is valid.
   const fullEdit = parsePurchaseRequestEditPayload({
     clubIds: [1, 2],
-    notes: "Update notes",
+    staffNotes: "Internal follow-up",
   });
 
   assert.equal(fullEdit.ok, true);
@@ -120,7 +148,7 @@ test("club/note edit blocked from locked/final status by API", () => {
   assert.equal(fullEdit.data.mode, "full_edit");
   if (fullEdit.data.mode !== "full_edit") return;
   assert.deepEqual(fullEdit.data.clubIds, [1, 2]);
-  assert.equal(fullEdit.data.notes, "Update notes");
+  assert.equal(fullEdit.data.staffNotes, "Internal follow-up");
 
   // The API will check the current status and return 409 if locked.
   // This test confirms the payload itself is valid; enforcement happens server-side.
@@ -160,12 +188,12 @@ test("status-only updates are always allowed from any status (immediate UI updat
   // After this succeeds, clubs/notes become editable in UI.
 });
 
-test("clubs/notes save only when not locked, status persisted separately", () => {
-  // When clubs/notes form submits, it should NOT include status since it's
+test("clubs and staff notes save only when not locked, status persisted separately", () => {
+  // When clubs/staff notes form submits, it should NOT include status since it's
   // already been persisted by the immediate dropdown update.
   const clubsOnly = parsePurchaseRequestEditPayload({
     clubIds: [1, 2, 3],
-    notes: "Updated notes",
+    staffNotes: "Updated staff notes",
   });
 
   assert.equal(clubsOnly.ok, true);
@@ -173,7 +201,7 @@ test("clubs/notes save only when not locked, status persisted separately", () =>
   assert.equal(clubsOnly.data.mode, "full_edit");
   if (clubsOnly.data.mode !== "full_edit") return;
   assert.deepEqual(clubsOnly.data.clubIds, [1, 2, 3]);
-  assert.equal(clubsOnly.data.notes, "Updated notes");
+  assert.equal(clubsOnly.data.staffNotes, "Updated staff notes");
   assert.equal(clubsOnly.data.status, undefined);
 
   // API enforces: if current backend status is locked, this returns 409.

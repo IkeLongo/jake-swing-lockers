@@ -15,7 +15,7 @@ import {
 interface Props {
   requestId: number;
   initialStatus: string;
-  initialNotes: string | null;
+  initialStaffNotes: string | null;
   initialSelectedClubIds: number[];
   availableClubs: PurchaseRequestEditableClub[];
 }
@@ -36,7 +36,7 @@ function clubLabel(club: PurchaseRequestEditableClub): string {
 export function PurchaseRequestEditForm({
   requestId,
   initialStatus,
-  initialNotes,
+  initialStaffNotes,
   initialSelectedClubIds,
   availableClubs,
 }: Props) {
@@ -48,7 +48,8 @@ export function PurchaseRequestEditForm({
   const [selectedClubIds, setSelectedClubIds] = useState<Set<number>>(
     new Set(initialSelectedClubIds)
   );
-  const [notes, setNotes] = useState(initialNotes ?? "");
+  const [staffNotes, setStaffNotes] = useState(initialStaffNotes ?? "");
+  const [savedStaffNotes, setSavedStaffNotes] = useState((initialStaffNotes ?? "").trim());
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(false);
@@ -61,7 +62,7 @@ export function PurchaseRequestEditForm({
   const clubsChanged =
     selectedClubIds.size !== initialSelectedClubIds.length ||
     initialSelectedClubIds.some((id) => !selectedClubIds.has(id));
-  const notesChanged = notes !== (initialNotes ?? "");
+  const staffNotesChanged = staffNotes.trim() !== savedStaffNotes;
 
   const availableById = useMemo(
     () => new Map(availableClubs.map((club) => [club.id, club])),
@@ -121,9 +122,8 @@ export function PurchaseRequestEditForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // Allow saves for clubs/notes only if not locked; status is already updated separately.
-    if (isLocked && (clubsChanged || notesChanged)) return;
-    if (!clubsChanged && !notesChanged) return;
+    if (isLocked && clubsChanged) return;
+    if (!clubsChanged && !staffNotesChanged) return;
 
     setSaving(true);
     setSaved(false);
@@ -136,8 +136,8 @@ export function PurchaseRequestEditForm({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clubIds: selected,
-          notes,
+          ...(clubsChanged ? { clubIds: selected } : {}),
+          ...(staffNotesChanged ? { staffNotes } : {}),
         }),
       });
 
@@ -152,6 +152,11 @@ export function PurchaseRequestEditForm({
       }
 
       setWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+      if (staffNotesChanged) {
+        const normalizedStaffNotes = staffNotes.trim();
+        setStaffNotes(normalizedStaffNotes);
+        setSavedStaffNotes(normalizedStaffNotes);
+      }
       setSaved(true);
       router.refresh();
     } catch {
@@ -166,8 +171,8 @@ export function PurchaseRequestEditForm({
       {isLocked && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 dark:border-amber-900/30 dark:bg-amber-950/20">
           <p className="font-body text-xs text-amber-900 dark:text-amber-200">
-            Club and request note edits are locked in final statuses. You can still update the
-            request status if needed.
+            Club edits are locked in final statuses. Staff notes and request status can still be
+            updated.
           </p>
         </div>
       )}
@@ -240,19 +245,22 @@ export function PurchaseRequestEditForm({
 
       <div>
         <label className="block font-body text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-          Request Notes
+          Staff Notes (optional)
         </label>
         <textarea
-          value={notes}
+          value={staffNotes}
           onChange={(e) => {
             setSaved(false);
-            setNotes(e.target.value);
+            setStaffNotes(e.target.value);
           }}
-          disabled={isLocked || saving}
+          disabled={saving}
           rows={4}
-          placeholder="Add or revise request notes"
+          placeholder="Add internal notes for staff follow-up"
           className="w-full rounded-xl border border-border bg-card px-4 py-2.5 font-body text-sm text-foreground placeholder-muted-foreground/50 focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none resize-none disabled:opacity-50 dark:focus:ring-primary/40"
         />
+        <p className="mt-1.5 font-body text-xs text-muted-foreground">
+          Only visible to staff; not shared with the customer.
+        </p>
       </div>
 
       {error && <p className="font-body text-xs text-red-600 dark:text-red-400">{error}</p>}
@@ -275,8 +283,8 @@ export function PurchaseRequestEditForm({
           disabled={
             saving ||
             statusUpdating ||
-            (clubsChanged === false && notesChanged === false) ||
-            (isLocked && (clubsChanged || notesChanged)) ||
+            (!clubsChanged && !staffNotesChanged) ||
+            (isLocked && clubsChanged) ||
             (clubsChanged && selectedClubIds.size === 0)
           }
           className="rounded-lg bg-primary px-4 py-2 font-body text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

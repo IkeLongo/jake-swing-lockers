@@ -275,12 +275,12 @@ export default async function PurchaseRequestDetailPage({
         {/* ── Edit request ──────────────────────────────────────────────────── */}
         <SectionCard title="Edit Request">
           <p className="font-body text-xs text-muted-foreground mb-3">
-            Update requested clubs, notes, and status from this detail view.
+            Update requested clubs, internal staff notes, and status from this detail view.
           </p>
           <PurchaseRequestEditForm
             requestId={request.id}
             initialStatus={request.status}
-            initialNotes={request.notes}
+            initialStaffNotes={request.staffNotes}
             initialSelectedClubIds={request.items.map((item) => item.demoClubTestId)}
             availableClubs={request.availableClubs}
           />

@@ -10,15 +10,21 @@ export interface ParsedStatusOnlyPurchaseRequestEdit {
   status: PurchaseRequestStatus;
 }
 
+export interface ParsedStaffNotesOnlyPurchaseRequestEdit {
+  mode: "staff_notes_only";
+  staffNotes: string | null;
+}
+
 export interface ParsedFullPurchaseRequestEdit {
   mode: "full_edit";
   clubIds: number[];
-  notes: string | null;
+  staffNotes?: string | null;
   status?: PurchaseRequestStatus;
 }
 
 export type ParsedPurchaseRequestEditPayload =
   | ParsedStatusOnlyPurchaseRequestEdit
+  | ParsedStaffNotesOnlyPurchaseRequestEdit
   | ParsedFullPurchaseRequestEdit;
 
 const statusSchema = z
@@ -33,24 +39,32 @@ const clubIdsSchema = z
   .min(1, "clubIds must contain at least one ID")
   .transform((ids) => Array.from(new Set(ids)));
 
-const notesSchema = z
-  .string()
-  .optional()
-  .transform((value) => {
-    if (value == null) return null;
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  });
+const staffNotesSchema = z.string()
+  .max(5000, "Staff notes must be 5000 characters or fewer")
+  .nullable()
+  .optional();
 
 const fullEditSchema = z.object({
   clubIds: clubIdsSchema,
-  notes: notesSchema,
+  staffNotes: staffNotesSchema,
   status: statusSchema.optional(),
+});
+
+const staffNotesOnlySchema = z.object({
+  staffNotes: z.string()
+    .max(5000, "Staff notes must be 5000 characters or fewer")
+    .nullable(),
 });
 
 const statusOnlySchema = z.object({
   status: statusSchema,
 });
+
+function normalizeStaffNotes(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 export function parsePurchaseRequestEditPayload(
   body: unknown
@@ -63,9 +77,13 @@ export function parsePurchaseRequestEditPayload(
 
   const candidate = body as Record<string, unknown>;
   const hasClubIds = Object.prototype.hasOwnProperty.call(candidate, "clubIds");
-  const hasNotes = Object.prototype.hasOwnProperty.call(candidate, "notes");
+  const hasStaffNotes = Object.prototype.hasOwnProperty.call(candidate, "staffNotes");
+  const hasStatus = Object.prototype.hasOwnProperty.call(candidate, "status");
+  if (Object.prototype.hasOwnProperty.call(candidate, "notes")) {
+    return { ok: false, error: "Customer notes cannot be changed through staff updates." };
+  }
 
-  if (hasClubIds || hasNotes) {
+  if (hasClubIds) {
     const parsed = fullEditSchema.safeParse(candidate);
     if (!parsed.success) {
       return {
@@ -79,8 +97,32 @@ export function parsePurchaseRequestEditPayload(
       data: {
         mode: "full_edit",
         clubIds: parsed.data.clubIds,
-        notes: parsed.data.notes,
+        ...(parsed.data.staffNotes !== undefined
+          ? { staffNotes: normalizeStaffNotes(parsed.data.staffNotes) }
+          : {}),
         ...(parsed.data.status ? { status: parsed.data.status } : {}),
+      },
+    };
+  }
+
+  if (hasStaffNotes && hasStatus) {
+    return { ok: false, error: "Update staff notes and status separately." };
+  }
+
+  if (hasStaffNotes) {
+    const parsed = staffNotesOnlySchema.safeParse(candidate);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid staff notes payload",
+      };
+    }
+
+    return {
+      ok: true,
+      data: {
+        mode: "staff_notes_only",
+        staffNotes: normalizeStaffNotes(parsed.data.staffNotes),
       },
     };
   }
