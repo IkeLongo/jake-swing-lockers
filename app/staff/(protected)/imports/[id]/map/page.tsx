@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
+import { IconArrowLeft } from "@tabler/icons-react";
+import FittingStageBadge from "@/app/staff/_components/FittingStageBadge";
 import { db } from "@/lib/db";
 import { getReviewPageRedirect } from "@/lib/imports/customer-workflow-routing";
 import {
@@ -9,6 +10,7 @@ import {
   getCustomerContactDecision,
 } from "@/lib/imports/ghl-approval-gate";
 import { getStagedCustomerSummary } from "@/lib/imports/staged-customer-summary";
+import { resolveFittingStage } from "@/lib/fitting-stage";
 import { StagedFittingHeader } from "../../_components/StagedFittingHeader";
 import { ClubSummarySection } from "./_components/ClubSummarySection";
 import type { SerializedClubSummary } from "./_components/clubSummaryTypes";
@@ -80,6 +82,12 @@ export default async function ImportMapPage({
               select: { id: true, name: true, isActive: true },
             },
             accessInviteStatus: true,
+            importBatches: {
+              select: { status: true },
+            },
+            purchaseRequests: {
+              select: { status: true },
+            },
             client: {
               select: {
                 id: true,
@@ -145,6 +153,17 @@ export default async function ImportMapPage({
     !!(batch.demoSession && batch.demoSession.status === "finalized" && batch.parserMode === "trackman-result");
   const isTrackManReview =
     !batch.demoSession && batch.parserMode === "trackman-result";
+  const fittingStageResolution = batch.demoSession
+    ? resolveFittingStage({
+        status: batch.demoSession.status,
+        needsRefinalization: batch.demoSession.needsRefinalization,
+        accessInviteStatus: batch.demoSession.accessInviteStatus,
+        importBatchStatuses: batch.demoSession.importBatches.map(
+          (importBatch) => importBatch.status,
+        ),
+        purchaseRequests: batch.demoSession.purchaseRequests,
+      })
+    : null;
   const backLabel = isFinalizedTrackMan ? "Back to Fitting History" : batch.demoSession ? "Back to Sessions" : "Back to Imports";
 
   return (
@@ -178,10 +197,9 @@ export default async function ImportMapPage({
                 View the recorded clubs, shot data, and fitting results.
               </p>
             </div>
-            <span className="shrink-0 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 font-subheading dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400">
-              <IconCheck className="h-3 w-3" />
-              Finalized
-            </span>
+            {fittingStageResolution && (
+              <FittingStageBadge resolution={fittingStageResolution} />
+            )}
           </div>
         </header>
       ) : (
@@ -220,6 +238,11 @@ export default async function ImportMapPage({
           <p className="mt-1 text-sm text-muted-foreground font-body">
             {batch.originalFileName}
           </p>
+          {fittingStageResolution && (
+            <div className="mt-3">
+              <FittingStageBadge resolution={fittingStageResolution} />
+            </div>
+          )}
         </div>
       )}
 

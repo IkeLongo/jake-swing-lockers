@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { calculateFittingValue } from "@/lib/fitting-value";
+import { resolveFittingStage } from "@/lib/fitting-stage";
 import {
   getNeedsReviewItems,
   isNeedsReviewFilter,
@@ -93,6 +94,9 @@ export default async function StaffImportsPage({
       demoDate: true,
       accessInviteStatus: true,
       ghlOpportunityId: true,
+      purchaseRequests: {
+        select: { status: true },
+      },
       client: {
         select: {
           firstName: true,
@@ -174,6 +178,25 @@ export default async function StaffImportsPage({
       : "unknown";
     return matchesOpportunityHistoryFilter(activity, opportunityFilter);
   });
+  const reviewableImportStatusesBySessionId = new Map(
+    reviewItems.sessions.map((session) => [
+      session.id,
+      session.importBatches.map((batch) => batch.status),
+    ]),
+  );
+  const historySessionsWithStages = historySessions.map((session) => ({
+    ...session,
+    fittingStageResolution: resolveFittingStage({
+      status: session.status,
+      needsRefinalization: session.needsRefinalization,
+      accessInviteStatus: session.accessInviteStatus,
+      importBatchStatuses: [
+        ...session.importBatches.map((batch) => batch.status),
+        ...(reviewableImportStatusesBySessionId.get(session.id) ?? []),
+      ],
+      purchaseRequests: session.purchaseRequests,
+    }),
+  }));
   const unknownGroupCount = opportunityIds.filter(
     (id) =>
       opportunityMetadata.byOpportunityId[id]?.activity === "unknown" ||
@@ -304,7 +327,7 @@ export default async function StaffImportsPage({
           </h2>
           {historySessions.length > 0 ? (
             <OpportunityDrawerWrapper
-              sessions={historySessions}
+              sessions={historySessionsWithStages}
               opportunityMetadata={opportunityMetadata.byOpportunityId}
             />
           ) : (

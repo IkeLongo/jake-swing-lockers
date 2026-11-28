@@ -3,8 +3,10 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/format-currency";
+import type { FittingStageResolution } from "@/lib/fitting-stage";
 import type { OpportunityMetadata } from "@/lib/pipeline/opportunity-metadata";
 import DeleteSessionButton from "./DeleteSessionButton";
+import FittingStageBadge from "@/app/staff/_components/FittingStageBadge";
 import { IconEye } from "@tabler/icons-react";
 
 export interface SessionRow {
@@ -25,6 +27,7 @@ export interface SessionRow {
     hasAnyPrice: boolean;
     hasPartialPrice: boolean;
   };
+  fittingStageResolution: FittingStageResolution;
   importBatches: Array<{
     id: number;
     status: string;
@@ -118,36 +121,21 @@ function OpportunityGroupHeader({
   isExpanded,
   onToggle,
   onSelectOpportunity,
-  opportunityMetadata,
 }: {
   group: SessionGroup;
   isExpanded: boolean;
   onToggle: () => void;
   onSelectOpportunity?: (opportunityId: string) => void;
-  opportunityMetadata: OpportunityMetadata | null;
 }) {
   const isUnassigned = group.opportunityId === null;
   const displayId = isUnassigned
     ? undefined
     : formatOpportunityLabel(group.opportunityId!);
-  const activity = opportunityMetadata?.activity ?? "unknown";
-  const activityLabel =
-    activity === "unknown"
-      ? "Classification unavailable"
-      : activity === "active"
-        ? "Active"
-        : "Inactive";
-  const activityClass =
-    activity === "active"
-      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
-      : activity === "inactive"
-        ? "bg-muted text-muted-foreground"
-        : "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
 
   return (
     <tr className="select-none bg-muted hover:bg-muted/80 transition-colors">
       <td
-        colSpan={6}
+        colSpan={5}
         className="px-4 py-3 cursor-pointer"
         onClick={onToggle}
       >
@@ -168,28 +156,6 @@ function OpportunityGroupHeader({
               title={`Full ID: ${group.opportunityId}\n(Click to copy)`}
             >
               #{displayId}
-            </span>
-          )}
-          <span className="text-xs text-muted-foreground">
-            ({group.sessions.length} {group.sessions.length === 1 ? "session" : "sessions"})
-          </span>
-          {!isUnassigned && (
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-background px-2 py-0.5 text-xs text-foreground">
-                {opportunityMetadata?.stageLabel ??
-                  opportunityMetadata?.configuredStageLabel ??
-                  "GHL stage unavailable"}
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${activityClass}`}
-              >
-                {activityLabel}
-              </span>
-              {opportunityMetadata?.pipelineName && (
-                <span className="text-xs text-muted-foreground">
-                  {opportunityMetadata.pipelineName}
-                </span>
-              )}
             </span>
           )}
         </div>
@@ -220,58 +186,10 @@ function SessionRow({ session }: { session: SessionRow }) {
   const clubCount = session.clubCount;
   const fittingValue = session.fittingValue;
 
-  const getStatusBadgeClass = (status: string): string => {
-    switch (status) {
-      case "needs-refinalization":
-        return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
-      case "draft":
-        return "bg-muted text-muted-foreground";
-      case "uploaded":
-        return "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200";
-      case "reviewing":
-        return "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200";
-      case "finalized":
-        return "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-200";
-      case "failed":
-        return "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200";
-      default:
-        return "bg-muted text-muted-foreground";
-    }
-  };
-
-  const getAccessBadgeClass = (status: string | null): string => {
-    switch (status) {
-      case "pending":
-        return "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200";
-      case "sent":
-        return "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-200";
-      case "failed":
-        return "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200";
-      default:
-        return "bg-muted text-muted-foreground";
-    }
-  };
-
-  const getAccessLabel = (status: string | null): string => {
-    switch (status) {
-      case "pending":
-        return "Pending";
-      case "sent":
-        return "Sent";
-      case "failed":
-        return "Failed";
-      default:
-        return "Not Sent";
-    }
-  };
-
   const actionHref = latestBatch
     ? `/staff/imports/${latestBatch.id}/map`
     : `/staff/demo-sessions/${session.id}/upload`;
   const actionLabel = latestBatch ? "Review →" : "Upload file →";
-  const statusLabel = session.needsRefinalization
-    ? "Needs re-finalization"
-    : session.status;
 
   return (
     <tr key={session.id} className="border-t border-border hover:bg-card/50 transition-colors">
@@ -280,13 +198,6 @@ function SessionRow({ session }: { session: SessionRow }) {
       </td>
       <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
         {demoDateStr}
-      </td>
-      <td className="px-4 py-3">
-        <span
-          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getStatusBadgeClass(session.needsRefinalization ? "needs-refinalization" : session.status)}`}
-        >
-          {statusLabel}
-        </span>
       </td>
       <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
         {clubCount > 0 ? clubCount : <span className="text-muted-foreground/50">—</span>}
@@ -309,15 +220,7 @@ function SessionRow({ session }: { session: SessionRow }) {
         )}
       </td>
       <td className="px-4 py-3">
-        {session.status === "finalized" ? (
-          <span
-            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getAccessBadgeClass(session.accessInviteStatus)}`}
-          >
-            {getAccessLabel(session.accessInviteStatus)}
-          </span>
-        ) : (
-          <span className="text-muted-foreground/50">—</span>
-        )}
+        <FittingStageBadge resolution={session.fittingStageResolution} />
       </td>
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-5">
@@ -382,9 +285,6 @@ export default function SessionsByOpportunityTable({
             <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
               Demo Date
             </th>
-            <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-              Status
-            </th>
             <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
               Clubs
             </th>
@@ -392,7 +292,7 @@ export default function SessionsByOpportunityTable({
               Value
             </th>
             <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-              Access
+              Fitting Stage
             </th>
             <th className="px-4 py-3" />
           </tr>
@@ -405,7 +305,6 @@ export default function SessionsByOpportunityTable({
                 isExpanded={expandedGroups.has(group.opportunityId)}
                 onToggle={() => toggleGroup(group.opportunityId)}
                 onSelectOpportunity={onSelectOpportunity}
-                opportunityMetadata={group.opportunityMetadata}
               />
               {expandedGroups.has(group.opportunityId) &&
                 group.sessions.map((session) => <SessionRow key={session.id} session={session} />)}
