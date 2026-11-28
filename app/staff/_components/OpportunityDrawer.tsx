@@ -5,6 +5,10 @@ import Link from "next/link";
 import Drawer from "@/app/_components/ui/Drawer";
 import { formatCurrency } from "@/lib/format-currency";
 import {
+  getPurchaseRequestStatusLabel,
+  getPurchaseRequestStatusStyle,
+} from "@/lib/purchase-request-status";
+import {
   IconAlertCircle,
   IconChevronRight,
   IconAlertTriangle,
@@ -69,16 +73,6 @@ const STAGE_LABELS: Record<string, string> = {
   considering: "Considering Purchase",
 };
 
-const PURCHASE_REQUEST_STATUS_LABELS: Record<string, string> = {
-  new_request: "New Request",
-  reviewing: "Reviewing",
-  quote_sent: "Quote Sent",
-  purchased: "Purchased",
-  fulfilled: "Fulfilled",
-  declined: "Declined",
-  cancelled: "Cancelled",
-};
-
 function formatDate(date: Date | string): string {
   return new Date(date).toLocaleDateString("en-US", {
     month: "short",
@@ -106,24 +100,8 @@ function getStatusBadgeClasses(status: string): string {
 }
 
 function getRequestStatusBadgeClasses(status: string): string {
-  switch (status) {
-    case "new_request":
-      return "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200";
-    case "reviewing":
-      return "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200";
-    case "quote_sent":
-      return "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-200";
-    case "purchased":
-      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200";
-    case "fulfilled":
-      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200";
-    case "declined":
-      return "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200";
-    case "cancelled":
-      return "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200";
-    default:
-      return "bg-muted text-muted-foreground";
-  }
+  return getPurchaseRequestStatusStyle(status) ??
+    "bg-muted text-muted-foreground";
 }
 
 export default function OpportunityDrawer({
@@ -390,7 +368,7 @@ export default function OpportunityDrawer({
                       <span
                         className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-wide shrink-0 ${getRequestStatusBadgeClasses(req.status)}`}
                       >
-                        {PURCHASE_REQUEST_STATUS_LABELS[req.status] || req.status}
+                        {getPurchaseRequestStatusLabel(req.status)}
                       </span>
                     </div>
 

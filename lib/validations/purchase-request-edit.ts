@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   type PurchaseRequestStatus,
   PURCHASE_REQUEST_STATUSES,
-  toCanonicalPurchaseRequestStatus,
 } from "@/lib/purchase-request-status";
 
 export interface ParsedStatusOnlyPurchaseRequestEdit {
@@ -29,10 +28,13 @@ export type ParsedPurchaseRequestEditPayload =
 
 const statusSchema = z
   .string()
-  .transform((raw) => toCanonicalPurchaseRequestStatus(raw))
-  .refine((status): status is PurchaseRequestStatus => status != null, {
-    message: `status must be one of: ${PURCHASE_REQUEST_STATUSES.join(", ")}`,
-  });
+  .refine(
+    (status): status is PurchaseRequestStatus =>
+      (PURCHASE_REQUEST_STATUSES as readonly string[]).includes(status),
+    {
+      message: `status must be one of: ${PURCHASE_REQUEST_STATUSES.join(", ")}`,
+    }
+  );
 
 const clubIdsSchema = z
   .array(z.number().int().positive())

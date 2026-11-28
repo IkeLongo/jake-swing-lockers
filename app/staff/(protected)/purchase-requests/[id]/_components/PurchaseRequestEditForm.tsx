@@ -58,7 +58,6 @@ export function PurchaseRequestEditForm({
   const [warnings, setWarnings] = useState<string[]>([]);
 
   const isLocked = isPurchaseRequestLockedStatus(backendStatus);
-  const statusChanged = status !== backendStatus;
   const clubsChanged =
     selectedClubIds.size !== initialSelectedClubIds.length ||
     initialSelectedClubIds.some((id) => !selectedClubIds.has(id));

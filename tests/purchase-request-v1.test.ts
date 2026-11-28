@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  getPurchaseRequestStatusLabel,
+  getPurchaseRequestStatusStyle,
   isPurchaseRequestLockedStatus,
   isPurchaseRequestEditableStatus,
+  PURCHASE_REQUEST_STATUSES,
+  PURCHASE_REQUEST_STATUS_STYLES,
+  PURCHASE_REQUEST_VALUE_STATUSES,
+  toCanonicalPurchaseRequestStatus,
 } from "@/lib/purchase-request-status";
 import { parsePurchaseRequestEditPayload } from "@/lib/validations/purchase-request-edit";
 import {
@@ -25,6 +31,51 @@ test("locked statuses are enforced", () => {
   assert.equal(isPurchaseRequestEditableStatus("reviewing"), true);
   assert.equal(isPurchaseRequestEditableStatus("quote_sent"), true);
   assert.equal(isPurchaseRequestEditableStatus("purchased"), false);
+});
+
+test("selectable statuses and historical status presentation remain compatible", () => {
+  assert.deepEqual(PURCHASE_REQUEST_STATUSES, [
+    "new_request",
+    "reviewing",
+    "purchased",
+    "closed_lost",
+  ]);
+  assert.equal(getPurchaseRequestStatusLabel("quote_sent"), "In Progress");
+  assert.equal(getPurchaseRequestStatusLabel("fulfilled"), "Purchased");
+  assert.equal(toCanonicalPurchaseRequestStatus("quote_sent"), "reviewing");
+  assert.equal(toCanonicalPurchaseRequestStatus("fulfilled"), "purchased");
+  assert.equal(
+    getPurchaseRequestStatusStyle("quote_sent"),
+    PURCHASE_REQUEST_STATUS_STYLES.reviewing
+  );
+  assert.equal(
+    getPurchaseRequestStatusStyle("fulfilled"),
+    PURCHASE_REQUEST_STATUS_STYLES.purchased
+  );
+  assert.equal(getPurchaseRequestStatusLabel("pending"), "New Request");
+  assert.equal(getPurchaseRequestStatusLabel("contacted"), "In Progress");
+  assert.equal(getPurchaseRequestStatusLabel("completed"), "Purchased");
+  assert.equal(getPurchaseRequestStatusLabel("cancelled"), "Closed Lost");
+  assert.equal(getPurchaseRequestStatusLabel("declined"), "Closed Lost");
+  assert.deepEqual(PURCHASE_REQUEST_VALUE_STATUSES, [
+    "new_request",
+    "reviewing",
+    "quote_sent",
+    "purchased",
+    "fulfilled",
+  ]);
+  assert.equal(isPurchaseRequestEditableStatus("quote_sent"), true);
+  assert.equal(isPurchaseRequestLockedStatus("fulfilled"), true);
+});
+
+test("status update validation accepts each selectable status", () => {
+  for (const status of PURCHASE_REQUEST_STATUSES) {
+    const parsed = parsePurchaseRequestEditPayload({ status });
+    assert.equal(parsed.ok, true);
+    if (parsed.ok && parsed.data.mode === "status_only") {
+      assert.equal(parsed.data.status, status);
+    }
+  }
 });
 
 test("edit payload validation accepts full edits and canonical status", () => {
@@ -75,6 +126,21 @@ test("staff edits cannot overwrite customer notes and staff notes have a length 
 test("edit payload validation rejects invalid status and empty items", () => {
   const badStatus = parsePurchaseRequestEditPayload({ status: "not_real" });
   assert.equal(badStatus.ok, false);
+
+  for (const historicalStatus of [
+    "quote_sent",
+    "fulfilled",
+    "pending",
+    "contacted",
+    "completed",
+    "cancelled",
+    "declined",
+  ]) {
+    assert.equal(
+      parsePurchaseRequestEditPayload({ status: historicalStatus }).ok,
+      false
+    );
+  }
 
   const emptyItems = parsePurchaseRequestEditPayload({ clubIds: [], staffNotes: "" });
   assert.equal(emptyItems.ok, false);
