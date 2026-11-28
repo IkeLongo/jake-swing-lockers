@@ -76,6 +76,9 @@ export default async function ImportMapPage({
             status: true,
             needsRefinalization: true,
             notes: true,
+            assignedStaffUser: {
+              select: { id: true, name: true, isActive: true },
+            },
             accessInviteStatus: true,
             client: {
               select: {
@@ -97,6 +100,13 @@ export default async function ImportMapPage({
   ]);
 
   if (!batch) notFound();
+  const activeStaffMembers = batch.demoSession
+    ? await db.staffUser.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      })
+    : [];
   const redirectToCustomer = getReviewPageRedirect(
     batch,
     getCustomerContactDecision(batch, batch.selectedGolfClient),
@@ -190,6 +200,8 @@ export default async function ImportMapPage({
             <SessionDetailsCard
               sessionId={batch.demoSession.id}
               sessionStatus={batch.demoSession.status}
+              assignedStaffUser={batch.demoSession.assignedStaffUser}
+              activeStaffMembers={activeStaffMembers}
               uploadedAt={batch.createdAt.toISOString()}
               initial={{
                 firstName: batch.demoSession.client.firstName ?? "",
@@ -218,6 +230,8 @@ export default async function ImportMapPage({
           <SessionDetailsCard
             sessionId={batch.demoSession.id}
             sessionStatus={batch.demoSession.status}
+            assignedStaffUser={batch.demoSession.assignedStaffUser}
+            activeStaffMembers={activeStaffMembers}
             uploadedAt={batch.createdAt.toISOString()}
             noMargin
             initial={{

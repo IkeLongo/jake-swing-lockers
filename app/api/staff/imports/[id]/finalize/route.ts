@@ -9,8 +9,7 @@ export const maxDuration = 60;
 // POST /api/staff/imports/[id]/finalize
 //
 // Locally finalizes a staged TrackMan import from the state already stored on
-// the ImportBatch (customer, opportunity, club summaries). The request body is
-// intentionally ignored: nothing the client sends can change the outcome.
+// the ImportBatch, with an explicitly validated assigned staff member.
 // The customer contact attempt runs only after the finalization transaction.
 export async function POST(
   req: NextRequest,
@@ -28,14 +27,70 @@ export async function POST(
   const batchId = Number(id);
 
   try {
+    let body: Record<string, unknown> = {};
+    const rawBody = await req.text();
+    if (rawBody) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+      if (Object.keys(body).some((key) => key !== "assignedStaffUserId")) {
+        return NextResponse.json({ error: "Unsupported request field." }, { status: 400 });
+      }
+    }
+
     const staffUser = await db.staffUser.findUnique({
       where: { id: staffSession.staffUserId },
-      select: { name: true },
+      select: { id: true, name: true, isActive: true },
     });
+    if (!staffUser?.isActive) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const requestedStaffUserId =
+      body.assignedStaffUserId === undefined
+        ? staffUser.id
+        : body.assignedStaffUserId;
+    if (
+      typeof requestedStaffUserId !== "number" ||
+      !Number.isSafeInteger(requestedStaffUserId) ||
+      requestedStaffUserId < 1
+    ) {
+      return NextResponse.json(
+        { error: "assignedStaffUserId must be a positive integer." },
+        { status: 400 },
+      );
+    }
+    const assignedStaffUser =
+      requestedStaffUserId === staffUser.id
+        ? staffUser
+        : await db.staffUser.findUnique({
+            where: { id: requestedStaffUserId },
+            select: { id: true, isActive: true },
+          });
+    if (!assignedStaffUser) {
+      return NextResponse.json({ error: "Assigned staff member not found." }, { status: 404 });
+    }
+    if (!assignedStaffUser.isActive) {
+      return NextResponse.json(
+        { error: "Assigned staff member must be active." },
+        { status: 400 },
+      );
+    }
 
     const result = await finalizeStagedImport(
       createPrismaStagedFinalizeDeps(db),
-      { batchId, salesRep: staffUser?.name ?? null },
+      {
+        batchId,
+        salesRep: staffUser.name ?? null,
+        assignedStaffUserId: assignedStaffUser.id,
+      },
     );
 
     if (!result.ok) {

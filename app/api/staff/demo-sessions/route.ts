@@ -28,6 +28,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+  const creator = await db.staffUser.findUnique({
+    where: { id: session.staffUserId },
+    select: { id: true, isActive: true, name: true },
+  });
+  if (!creator?.isActive) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
 
   // ── Parse body ──────────────────────────────────────────────────────────────
   let body: CreateSessionBody;
@@ -129,16 +136,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   // ── Sales rep name ──────────────────────────────────────────────────────────
-  const staffUser = await db.staffUser.findUnique({
-    where: { id: session.staffUserId },
-    select: { name: true },
-  });
-  const salesRep = staffUser?.name ?? null;
+  const salesRep = creator.name ?? null;
 
   // ── Create draft DemoSession ─────────────────────────────────────────────────
   const demoSession = await db.demoSession.create({
     data: {
       clientId: client.id,
+      assignedStaffUserId: creator.id,
       lockerToken: randomUUID(),
       demoDate: demoParsed,
       status: "draft",

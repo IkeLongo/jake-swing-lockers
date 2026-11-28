@@ -24,6 +24,7 @@ test("legacy demo action rejects unauthenticated and inactive staff before write
   let writes = 0;
   let networkCalls = 0;
   let customerSyncReads = 0;
+  const createdSession: { data?: { assignedStaffUserId?: number } } = {};
   const tx = {
     async $queryRaw() { return [{ id: 7 }]; },
     golfClient: {
@@ -58,7 +59,11 @@ test("legacy demo action rejects unauthenticated and inactive staff before write
       return fn(tx);
     },
     demoSession: {
-      async create() { writes++; return { id: 9 }; },
+      async create(args: { data: { assignedStaffUserId?: number } }) {
+        createdSession.data = args.data;
+        writes++;
+        return { id: 9 };
+      },
       async findUnique() { return null; },
     },
     demoClubTest: {
@@ -139,6 +144,7 @@ test("legacy demo action rejects unauthenticated and inactive staff before write
   assert.equal(authorized.success, true);
   if (authorized.success) assert.equal(authorized.demoSessionId, 9);
   assert.equal(writes, 4);
+  assert.equal(createdSession.data?.assignedStaffUserId, 1);
   assert.equal(networkCalls, 0);
   assert.equal(customerSyncReads, 0);
 });

@@ -226,13 +226,15 @@ type Reply = { ok: boolean; status: number; body: unknown } | "throw";
 
 function fakeFetch(replies: Record<string, Reply>) {
   const calls: string[] = [];
-  const fn: FetchLike = async (url) => {
+  const requests: { url: string; init: Parameters<FetchLike>[1] }[] = [];
+  const fn: FetchLike = async (url, init) => {
     calls.push(url);
+    requests.push({ url, init });
     const reply = replies[url.replace(/^\/api\/staff\/imports\/\d+\//, "")];
     if (!reply || reply === "throw") throw new Error("network");
     return { ok: reply.ok, status: reply.status, json: async () => reply.body };
   };
-  return { fn, calls };
+  return { fn, calls, requests };
 }
 
 const FINALIZE_OK: Reply = { ok: true, status: 200, body: { success: true } };
@@ -246,6 +248,15 @@ test("finalize then crm-sync, in order", async () => {
     "/api/staff/imports/5/finalize",
     "/api/staff/imports/5/crm-sync",
   ]);
+});
+
+test("finalization sends the selected assigned staff ID", async () => {
+  const f = fakeFetch({ finalize: FINALIZE_OK, "crm-sync": SYNC_OK });
+  const phase = await finalizeAndSync(f.fn, 5, 42);
+  assert.deepEqual(phase, { kind: "synced" });
+  assert.deepEqual(JSON.parse(f.requests[0]!.init.body!), {
+    assignedStaffUserId: 42,
+  });
 });
 
 test("local finalize failure never calls crm-sync", async () => {

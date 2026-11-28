@@ -123,6 +123,7 @@ function createTx(
           lockerToken: randomUUID(),
           demoDate: data.demoDate,
           salesRep: data.salesRep,
+          assignedStaffUserId: data.assignedStaffUserId,
           ghlOpportunityId: data.ghlOpportunityId,
           status: "finalized",
           needsRefinalization: false,

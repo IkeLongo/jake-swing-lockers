@@ -331,6 +331,7 @@ test("re-finalization publishes revised club data while preserving session assoc
   const session = {
     id: 7, status: "finalized", needsRefinalization: true,
     clientId: 55, ghlOpportunityId: "opportunity-1", lockerToken: "locker-1",
+    assignedStaffUserId: 19,
   };
   const revised = summary(20, {
     clubName: "Revised driver",
@@ -381,6 +382,7 @@ test("re-finalization publishes revised club data while preserving session assoc
   assert.deepEqual(session, {
     id: 7, status: "finalized", needsRefinalization: false,
     clientId: 55, ghlOpportunityId: "opportunity-1", lockerToken: "locker-1",
+    assignedStaffUserId: 19,
   });
   assert.equal(h.clubs.length, 1);
   assert.notEqual(h.clubs[0]!.id, oldClubId);

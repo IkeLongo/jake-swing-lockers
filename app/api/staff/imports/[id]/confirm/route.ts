@@ -43,6 +43,13 @@ export async function POST(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+  const creator = await db.staffUser.findUnique({
+    where: { id: session.staffUserId },
+    select: { id: true, isActive: true, name: true },
+  });
+  if (!creator?.isActive) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
 
   // ── Resolve batch ID ────────────────────────────────────────────────────────
   const { id } = await params;
@@ -178,16 +185,13 @@ export async function POST(
   }
 
   // ── Determine sales rep name for the session ─────────────────────────────────
-  const staffUser = await db.staffUser.findUnique({
-    where: { id: session.staffUserId },
-    select: { name: true },
-  });
-  const salesRep = staffUser?.name ?? null;
+  const salesRep = creator.name ?? null;
 
   // ── Create DemoSession placeholder ──────────────────────────────────────────
   const demoSession = await db.demoSession.create({
     data: {
       clientId: client.id,
+      assignedStaffUserId: creator.id,
       lockerToken: randomUUID(),
       demoDate: demoParsed,
       salesRep,

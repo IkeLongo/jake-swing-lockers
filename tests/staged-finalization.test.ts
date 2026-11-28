@@ -136,7 +136,7 @@ interface Harness {
       phone: string | null;
     }[];
     clientLinks: { id: number; ghlContactId: string | null }[];
-    sessions: { id: number; clientId: number; demoDate: Date; salesRep: string | null; ghlOpportunityId: string | null; status: string }[];
+    sessions: { id: number; clientId: number; demoDate: Date; salesRep: string | null; assignedStaffUserId: number | null; ghlOpportunityId: string | null; status: string }[];
     clubs: ClubRow[];
     metrics: number[];
   };
@@ -325,7 +325,7 @@ function harness(
   return { deps, state, opts };
 }
 
-const input = { batchId: 1, salesRep: "Rep" };
+const input = { batchId: 1, salesRep: "Rep", assignedStaffUserId: 7 };
 
 test("existing customer + existing opportunity", async () => {
   const h = harness(makeBatch(), [summary(1), summary(2)]);
@@ -339,6 +339,7 @@ test("existing customer + existing opportunity", async () => {
   const s = h.state.sessions[0]!;
   assert.equal(s.ghlOpportunityId, "opp-1");
   assert.equal(s.salesRep, "Rep");
+  assert.equal(s.assignedStaffUserId, 7);
   assert.equal(s.demoDate.toISOString(), "2026-05-08T12:00:00.000Z");
   assert.equal(h.state.batch.status, "finalized");
   assert.equal(h.state.batch.demoSessionId, s.id);
@@ -651,6 +652,27 @@ test("retry after success reuses the existing result", async () => {
   }
   assert.equal(h.state.sessions.length, 1);
   assert.equal(h.state.clubs.length, 1);
+});
+
+test("staged finalization stores the selected owner and retries do not replace it", async () => {
+  const h = harness(makeBatch(), [summary(1)]);
+  const first = await finalizeStagedImport(h.deps, {
+    batchId: 1,
+    salesRep: "Finalizer",
+    assignedStaffUserId: 42,
+  });
+  assert.ok(first.ok);
+  assert.equal(h.state.sessions[0]?.assignedStaffUserId, 42);
+
+  const retry = await finalizeStagedImport(h.deps, {
+    batchId: 1,
+    salesRep: "Another finalizer",
+    assignedStaffUserId: 99,
+  });
+  assert.ok(retry.ok);
+  if (retry.ok) assert.equal(retry.alreadyFinalized, true);
+  assert.equal(h.state.sessions.length, 1);
+  assert.equal(h.state.sessions[0]?.assignedStaffUserId, 42);
 });
 
 test("concurrent submissions create exactly one session", async () => {

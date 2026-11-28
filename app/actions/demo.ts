@@ -74,6 +74,7 @@ export async function createDemoSession(
     const demoSession = await db.demoSession.create({
       data: {
         clientId: client.id,
+        assignedStaffUserId: session.payload.staffUserId,
         lockerToken,
         demoDate: data.demoDate ?? new Date(),
         salesRep: data.salesRep,

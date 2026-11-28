@@ -104,6 +104,14 @@ export default async function ImportConfirmPage({
   const state = getConfirmPageState(batch);
   const session = batch.demoSession;
   const finalized = state.stage !== "ready";
+  const activeStaffMembers =
+    state.stage === "ready" && !session
+      ? await db.staffUser.findMany({
+          where: { isActive: true },
+          select: { id: true, name: true },
+          orderBy: [{ name: "asc" }, { id: "asc" }],
+        })
+      : [];
 
   // Once finalized, the customer shown is the one actually saved on the session.
   const customer = getStagedCustomerSummary({
@@ -129,15 +137,17 @@ export default async function ImportConfirmPage({
 
   // The saved rep always wins; otherwise show the staff member who will finalize.
   let salesRep = session?.salesRep ?? null;
+  let currentStaffUserId: number | null = null;
   if (!session) {
     const token = (await cookies()).get(STAFF_SESSION_COOKIE)?.value;
     const verified = token ? verifyStaffSessionToken(token) : null;
     if (verified?.valid) {
       const staffUser = await db.staffUser.findUnique({
         where: { id: verified.payload.staffUserId },
-        select: { name: true },
+        select: { id: true, name: true, isActive: true },
       });
       salesRep = staffUser?.name ?? null;
+      if (staffUser?.isActive) currentStaffUserId = staffUser.id;
     }
   }
 
@@ -273,6 +283,8 @@ export default async function ImportConfirmPage({
           initialStage={state.stage}
           syncAttempted={state.syncAttempted}
           initialError={state.error}
+          activeStaffMembers={activeStaffMembers}
+          currentStaffUserId={currentStaffUserId}
         />
       </div>
     </div>

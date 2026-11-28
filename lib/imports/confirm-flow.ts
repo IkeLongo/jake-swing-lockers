@@ -4,7 +4,11 @@
 
 export type FetchLike = (
   input: string,
-  init: { method: "POST" },
+  init: {
+    method: "POST";
+    headers?: { "Content-Type": string };
+    body?: string;
+  },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export type ConfirmPhase =
@@ -23,9 +27,14 @@ interface ApiBody {
 async function post(
   fetchFn: FetchLike,
   url: string,
+  init: {
+    method: "POST";
+    headers?: { "Content-Type": string };
+    body?: string;
+  } = { method: "POST" },
 ): Promise<{ ok: boolean; status: number; body: ApiBody } | null> {
   try {
-    const res = await fetchFn(url, { method: "POST" });
+    const res = await fetchFn(url, init);
     let body: ApiBody = {};
     try {
       body = ((await res.json()) ?? {}) as ApiBody;
@@ -61,8 +70,19 @@ export async function runCrmSync(
 export async function finalizeAndSync(
   fetchFn: FetchLike,
   batchId: number,
+  assignedStaffUserId?: number,
 ): Promise<ConfirmPhase> {
-  const res = await post(fetchFn, `/api/staff/imports/${batchId}/finalize`);
+  const res = await post(
+    fetchFn,
+    `/api/staff/imports/${batchId}/finalize`,
+    assignedStaffUserId === undefined
+      ? undefined
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assignedStaffUserId }),
+        },
+  );
   if (!res) {
     return {
       kind: "finalize_failed",

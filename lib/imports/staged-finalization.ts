@@ -62,6 +62,7 @@ export interface NewDemoSessionInput {
   clientId: number;
   demoDate: Date;
   salesRep: string | null;
+  assignedStaffUserId: number | null;
   ghlOpportunityId: string | null;
 }
 
@@ -343,7 +344,11 @@ async function resolveClientId<S extends PurchaseEligibleSummary>(
 
 export async function finalizeStagedImport<S extends PurchaseEligibleSummary>(
   deps: StagedFinalizeDeps<S>,
-  input: { batchId: number; salesRep: string | null },
+  input: {
+    batchId: number;
+    salesRep: string | null;
+    assignedStaffUserId?: number | null;
+  },
 ): Promise<StagedFinalizeResult> {
   const { batchId, salesRep } = input;
 
@@ -447,6 +452,7 @@ export async function finalizeStagedImport<S extends PurchaseEligibleSummary>(
       clientId,
       demoDate: resolveFittingDate(locked) ?? deps.now(),
       salesRep,
+      assignedStaffUserId: input.assignedStaffUserId ?? null,
       ghlOpportunityId,
     });
     await persistPlan(tx.clubStore, session.id, rows);
