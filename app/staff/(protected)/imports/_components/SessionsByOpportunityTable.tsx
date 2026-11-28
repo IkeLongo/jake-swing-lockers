@@ -3,12 +3,14 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/format-currency";
+import type { OpportunityMetadata } from "@/lib/pipeline/opportunity-metadata";
 import DeleteSessionButton from "./DeleteSessionButton";
 import { IconEye } from "@tabler/icons-react";
 
 export interface SessionRow {
   id: number;
   status: string;
+  needsRefinalization: boolean;
   demoDate: Date;
   accessInviteStatus: string | null;
   ghlOpportunityId: string | null;
@@ -34,10 +36,12 @@ interface SessionGroup {
   opportunityId: string | null;
   clientName: string;
   sessions: SessionRow[];
+  opportunityMetadata: OpportunityMetadata | null;
 }
 
 interface Props {
   sessions: SessionRow[];
+  opportunityMetadata: Record<string, OpportunityMetadata>;
   onSelectOpportunity?: (opportunityId: string) => void;
 }
 
@@ -67,7 +71,10 @@ function formatFittingSessionLabel(sessionId: number): string {
   return `Fitting #${sessionId}`;
 }
 
-function groupSessions(sessions: SessionRow[]): SessionGroup[] {
+function groupSessions(
+  sessions: SessionRow[],
+  opportunityMetadata: Record<string, OpportunityMetadata>
+): SessionGroup[] {
   const grouped = new Map<string | null, SessionRow[]>();
 
   for (const session of sessions) {
@@ -89,6 +96,7 @@ function groupSessions(sessions: SessionRow[]): SessionGroup[] {
       opportunityId: oppId,
       clientName,
       sessions: sessionsForOpp,
+      opportunityMetadata: opportunityMetadata[oppId] ?? null,
     });
   }
 
@@ -98,6 +106,7 @@ function groupSessions(sessions: SessionRow[]): SessionGroup[] {
       opportunityId: null,
       clientName: "Unassigned",
       sessions: grouped.get(null)!,
+      opportunityMetadata: null,
     });
   }
 
@@ -109,16 +118,31 @@ function OpportunityGroupHeader({
   isExpanded,
   onToggle,
   onSelectOpportunity,
+  opportunityMetadata,
 }: {
   group: SessionGroup;
   isExpanded: boolean;
   onToggle: () => void;
   onSelectOpportunity?: (opportunityId: string) => void;
+  opportunityMetadata: OpportunityMetadata | null;
 }) {
   const isUnassigned = group.opportunityId === null;
   const displayId = isUnassigned
     ? undefined
     : formatOpportunityLabel(group.opportunityId!);
+  const activity = opportunityMetadata?.activity ?? "unknown";
+  const activityLabel =
+    activity === "unknown"
+      ? "Classification unavailable"
+      : activity === "active"
+        ? "Active"
+        : "Inactive";
+  const activityClass =
+    activity === "active"
+      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
+      : activity === "inactive"
+        ? "bg-muted text-muted-foreground"
+        : "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
 
   return (
     <tr className="select-none bg-muted hover:bg-muted/80 transition-colors">
@@ -127,7 +151,7 @@ function OpportunityGroupHeader({
         className="px-4 py-3 cursor-pointer"
         onClick={onToggle}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="inline-block w-4 text-center font-semibold text-foreground">
             {isExpanded ? "▼" : "▶"}
           </span>
@@ -149,6 +173,25 @@ function OpportunityGroupHeader({
           <span className="text-xs text-muted-foreground">
             ({group.sessions.length} {group.sessions.length === 1 ? "session" : "sessions"})
           </span>
+          {!isUnassigned && (
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-background px-2 py-0.5 text-xs text-foreground">
+                {opportunityMetadata?.stageLabel ??
+                  opportunityMetadata?.configuredStageLabel ??
+                  "GHL stage unavailable"}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${activityClass}`}
+              >
+                {activityLabel}
+              </span>
+              {opportunityMetadata?.pipelineName && (
+                <span className="text-xs text-muted-foreground">
+                  {opportunityMetadata.pipelineName}
+                </span>
+              )}
+            </span>
+          )}
         </div>
       </td>
       <td className="px-4 py-3 text-right">
@@ -158,7 +201,7 @@ function OpportunityGroupHeader({
               e.stopPropagation();
               onSelectOpportunity(group.opportunityId!);
             }}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover hover:underline transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
             title="View opportunity details"
           >
             <IconEye className="h-4 w-4" />
@@ -179,6 +222,8 @@ function SessionRow({ session }: { session: SessionRow }) {
 
   const getStatusBadgeClass = (status: string): string => {
     switch (status) {
+      case "needs-refinalization":
+        return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
       case "draft":
         return "bg-muted text-muted-foreground";
       case "uploaded":
@@ -224,6 +269,9 @@ function SessionRow({ session }: { session: SessionRow }) {
     ? `/staff/imports/${latestBatch.id}/map`
     : `/staff/demo-sessions/${session.id}/upload`;
   const actionLabel = latestBatch ? "Review →" : "Upload file →";
+  const statusLabel = session.needsRefinalization
+    ? "Needs re-finalization"
+    : session.status;
 
   return (
     <tr key={session.id} className="border-t border-border hover:bg-card/50 transition-colors">
@@ -235,9 +283,9 @@ function SessionRow({ session }: { session: SessionRow }) {
       </td>
       <td className="px-4 py-3">
         <span
-          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getStatusBadgeClass(session.status)}`}
+          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getStatusBadgeClass(session.needsRefinalization ? "needs-refinalization" : session.status)}`}
         >
-          {session.status}
+          {statusLabel}
         </span>
       </td>
       <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
@@ -273,12 +321,21 @@ function SessionRow({ session }: { session: SessionRow }) {
       </td>
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-5">
-          <Link
-            href={actionHref}
-            className="text-sm font-medium text-primary hover:text-primary-hover hover:underline whitespace-nowrap transition-colors"
-          >
-            {actionLabel}
-          </Link>
+          {session.needsRefinalization ? (
+            <span
+              className="text-xs font-medium text-muted-foreground"
+              title="Use the Fittings in Progress review link to re-finalize this fitting."
+            >
+              In review queue
+            </span>
+          ) : (
+            <Link
+              href={actionHref}
+              className="rounded-sm text-sm font-medium text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap"
+            >
+              {actionLabel}
+            </Link>
+          )}
           <DeleteSessionButton
             sessionId={session.id}
             clientName={fittingLabel}
@@ -291,8 +348,15 @@ function SessionRow({ session }: { session: SessionRow }) {
   );
 }
 
-export default function SessionsByOpportunityTable({ sessions, onSelectOpportunity }: Props) {
-  const groups = useMemo(() => groupSessions(sessions), [sessions]);
+export default function SessionsByOpportunityTable({
+  sessions,
+  opportunityMetadata,
+  onSelectOpportunity,
+}: Props) {
+  const groups = useMemo(
+    () => groupSessions(sessions, opportunityMetadata),
+    [sessions, opportunityMetadata]
+  );
   const [expandedGroups, setExpandedGroups] = useState<Set<string | null>>(
     new Set(groups.map((g) => g.opportunityId))
   );
@@ -308,7 +372,7 @@ export default function SessionsByOpportunityTable({ sessions, onSelectOpportuni
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
       <table className="min-w-full text-sm font-body">
         <thead className="border-b border-border bg-muted">
           <tr>
@@ -341,6 +405,7 @@ export default function SessionsByOpportunityTable({ sessions, onSelectOpportuni
                 isExpanded={expandedGroups.has(group.opportunityId)}
                 onToggle={() => toggleGroup(group.opportunityId)}
                 onSelectOpportunity={onSelectOpportunity}
+                opportunityMetadata={group.opportunityMetadata}
               />
               {expandedGroups.has(group.opportunityId) &&
                 group.sessions.map((session) => <SessionRow key={session.id} session={session} />)}

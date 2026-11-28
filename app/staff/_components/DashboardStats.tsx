@@ -31,7 +31,7 @@ export default function DashboardStats({
         value={activeOpportunities ?? "—"}
         description={activeOpportunitiesDescription}
         icon={<IconUsers className="h-5 w-5" />}
-        href="/staff/dashboard#customer-pipeline"
+        href="/staff/imports?opportunity=active"
       />
 
       <StatCard

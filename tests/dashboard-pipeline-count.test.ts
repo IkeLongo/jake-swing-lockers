@@ -37,6 +37,8 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
   const originalFetch = globalThis.fetch;
   const envKeys = [
     "GHL_SWINGLOCKER_PRIVATE_TOKEN",
+    "GHL_SWINGLOCKER_LOCATION_ID",
+    "GHL_SWINGLOCKER_PIPELINE_ID",
     "GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID",
     "GHL_SWINGLOCKER_STAGE_SWING_LOCKER_SENT_ID",
     "GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID",
@@ -54,6 +56,8 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
   const fetchCalls = new Map<string, number>();
   const failedOpportunityIds = new Set<string>();
   const stageByOpportunityId = new Map<string, string>();
+  let pipelineCatalogRequests = 0;
+  let failPipelineCatalog = false;
 
   Object.defineProperty(globalThis, "prisma", {
     configurable: true,
@@ -67,6 +71,8 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     },
   });
   process.env.GHL_SWINGLOCKER_PRIVATE_TOKEN = "test-token";
+  process.env.GHL_SWINGLOCKER_LOCATION_ID = "test-location";
+  process.env.GHL_SWINGLOCKER_PIPELINE_ID = "test-pipeline";
   process.env.GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID = "stage-demo";
   process.env.GHL_SWINGLOCKER_STAGE_SWING_LOCKER_SENT_ID = "stage-sent";
   process.env.GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID = "stage-opened";
@@ -74,7 +80,31 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
   process.env.GHL_SWINGLOCKER_STAGE_CONSIDERING_PURCHASE_ID =
     "stage-considering";
   globalThis.fetch = async (input) => {
-    const opportunityId = new URL(String(input)).pathname.split("/").pop()!;
+    const url = new URL(String(input));
+    if (url.pathname === "/opportunities/pipelines") {
+      pipelineCatalogRequests += 1;
+      if (failPipelineCatalog) throw new Error("GHL pipeline catalog unavailable");
+      return new Response(
+        JSON.stringify({
+          pipelines: [
+            {
+              id: "test-pipeline",
+              name: "Golf Demo Sales Pipeline",
+              stages: [
+                { id: "stage-demo", name: "Demo Submitted" },
+                { id: "stage-sent", name: "Swing Locker Sent" },
+                { id: "stage-opened", name: "Locker Opened" },
+                { id: "stage-engaged", name: "Engaged" },
+                { id: "stage-considering", name: "Considering Purchase" },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const opportunityId = url.pathname.split("/").pop()!;
     fetchCalls.set(opportunityId, (fetchCalls.get(opportunityId) ?? 0) + 1);
     if (failedOpportunityIds.has(opportunityId)) {
       throw new Error("GHL unavailable");
@@ -108,6 +138,7 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     );
     assert.equal(fetchCalls.get("opp-a"), 1);
     assert.equal(fetchCalls.get("opp-b"), 1);
+    assert.equal(pipelineCatalogRequests, 1);
 
     sessions = [];
     const genuineZero = await getPipelineCustomers();
@@ -119,7 +150,7 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     sessions = [createSession(4, "opp-closed")];
     stageByOpportunityId.set("opp-closed", "stage-unmapped");
     const noActiveMappedOpportunities = await getPipelineCustomers();
-    assert.equal(noActiveMappedOpportunities.retrievalComplete, true);
+    assert.equal(noActiveMappedOpportunities.retrievalComplete, false);
     assert.equal(noActiveMappedOpportunities.customers.length, 0);
 
     sessions = [createSession(5, "opp-ok"), createSession(6, "opp-failed")];
@@ -129,6 +160,15 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     assert.deepEqual(
       incomplete.customers.map((customer) => customer.id),
       ["opp-ok"]
+    );
+
+    sessions = [createSession(7, "opp-catalog-failed")];
+    failPipelineCatalog = true;
+    const catalogUnavailable = await getPipelineCustomers();
+    assert.equal(catalogUnavailable.retrievalComplete, false);
+    assert.deepEqual(
+      catalogUnavailable.customers.map((customer) => customer.id),
+      ["opp-catalog-failed"]
     );
   } finally {
     globalThis.fetch = originalFetch;

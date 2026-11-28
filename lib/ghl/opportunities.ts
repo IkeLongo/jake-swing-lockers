@@ -59,6 +59,21 @@ interface OpportunitiesListResponse {
   total: number;
 }
 
+export interface GhlOpportunityPipelineStage {
+  id: string;
+  name: string;
+}
+
+export interface GhlOpportunityPipeline {
+  id: string;
+  name: string;
+  stages: GhlOpportunityPipelineStage[];
+}
+
+interface OpportunityPipelinesResponse {
+  pipelines: GhlOpportunityPipeline[];
+}
+
 interface OpportunityCreateResponse {
   opportunity: GhlOpportunity;
 }
@@ -110,6 +125,31 @@ export async function listOpenOpportunitiesForContact(
       opportunity.pipelineId === pipelineId &&
       opportunity.status === "open",
   );
+}
+
+export async function getOpportunityPipelines(): Promise<
+  GhlOpportunityPipeline[]
+> {
+  const params = new URLSearchParams({ locationId: LOCATION_ID() });
+  const response = await ghlFetch<OpportunityPipelinesResponse>(
+    `/opportunities/pipelines?${params.toString()}`
+  );
+  if (
+    !Array.isArray(response.pipelines) ||
+    response.pipelines.some(
+      (pipeline) =>
+        typeof pipeline.id !== "string" ||
+        typeof pipeline.name !== "string" ||
+        !Array.isArray(pipeline.stages) ||
+        pipeline.stages.some(
+          (stage) =>
+            typeof stage.id !== "string" || typeof stage.name !== "string"
+        )
+    )
+  ) {
+    throw new Error("GHL pipeline list returned an invalid response.");
+  }
+  return response.pipelines;
 }
 
 export type OpportunitySelectionValidation =

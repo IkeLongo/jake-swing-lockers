@@ -19,13 +19,13 @@ test("GHL to JL stage mapper maps active stages correctly", () => {
   // Active stage mappings
   assert.equal(mapGhlStageToJlStage("stage-demo-sub"), "demo");
   assert.equal(mapGhlStageToJlStage("stage-locker-sent"), "locker-sent");
-  assert.equal(mapGhlStageToJlStage("stage-locker-opened"), "locker-sent");
+  assert.equal(mapGhlStageToJlStage("stage-locker-opened"), "engaged");
   assert.equal(mapGhlStageToJlStage("stage-engaged"), "engaged");
   assert.equal(mapGhlStageToJlStage("stage-considering"), "considering");
+  assert.equal(mapGhlStageToJlStage("stage-needs-fitting"), "considering");
 
   // Non-active / closed stages must return null (excluded)
   assert.equal(mapGhlStageToJlStage("stage-purchased"), null);
-  assert.equal(mapGhlStageToJlStage("stage-needs-fitting"), null);
   assert.equal(mapGhlStageToJlStage("stage-nurture"), null);
   assert.equal(mapGhlStageToJlStage("stage-closed-no-purchase"), null);
 

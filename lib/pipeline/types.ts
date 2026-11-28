@@ -7,6 +7,7 @@ export interface PipelineCustomer {
   clientId?: number | string;
   name: string;
   stage: PipelineStage;
+  actualStageLabel?: string;
   fittingType: string;
   product?: string;
   status: string;

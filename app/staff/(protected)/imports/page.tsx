@@ -6,6 +6,12 @@ import {
   getNeedsReviewItems,
   isNeedsReviewFilter,
 } from "@/lib/queries/fitting-review";
+import { getOpportunityMetadataByIds } from "@/lib/pipeline/opportunity-metadata";
+import {
+  matchesOpportunityHistoryFilter,
+  parseOpportunityHistoryFilter,
+} from "@/lib/pipeline/stages";
+import FittingReviewItemsTable from "./_components/FittingReviewItemsTable";
 import DeleteBatchButton from "./_components/DeleteBatchButton";
 import OpportunityDrawerWrapper from "./_components/OpportunityDrawerWrapper";
 
@@ -22,29 +28,15 @@ const BATCH_STATUS_STYLES: Record<string, string> = {
   failed: "bg-red-100 text-red-700",
 };
 
-// Determine the next workflow step for an in-progress TrackMan batch
-function getInProgressContinueUrl(batch: {
-  id: number;
-  parserMode: string;
-}): string {
-  const base = `/staff/imports/${batch.id}`;
-  
-  // Non-TrackMan imports go to the generic review page
-  if (batch.parserMode !== "trackman-result") {
-    return base;
-  }
-  
-  // For TrackMan imports, default to map page (club review/filtering).
-  // The page will handle redirects to customer/opportunity if needed.
-  return `${base}/map`;
-}
-
 export default async function StaffImportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string | string[] }>;
+  searchParams: Promise<{
+    filter?: string | string[];
+    opportunity?: string | string[];
+  }>;
 }) {
-  const { filter } = await searchParams;
+  const { filter, opportunity: opportunityFilterParam } = await searchParams;
   if (isNeedsReviewFilter(filter)) {
     const { sessions, unlinkedImports } = await getNeedsReviewItems();
     const reviewItemCount = sessions.length + unlinkedImports.length;
@@ -81,106 +73,10 @@ export default async function StaffImportsPage({
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm font-body">
-                <thead>
-                  <tr className="border-b border-border bg-muted/50">
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Customer / File
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Date
-                    </th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {sessions.map((session) => {
-                    const latestBatch = session.importBatches[0] ?? null;
-                    const customerName =
-                      [session.client.firstName, session.client.lastName]
-                        .filter(Boolean)
-                        .join(" ") ||
-                      session.client.email ||
-                      `Client #${session.clientId}`;
-                    const status = session.needsRefinalization
-                      ? "Needs re-finalization"
-                      : latestBatch?.status ?? session.status;
-                    const href = latestBatch
-                      ? getInProgressContinueUrl(latestBatch)
-                      : `/staff/demo-sessions/${session.id}/upload`;
-
-                    return (
-                      <tr key={`session:${session.id}`}>
-                        <td className="px-4 py-3">
-                          <span className="font-medium text-foreground">
-                            {customerName}
-                          </span>
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            Fitting #{session.id}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{status}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                          {new Date(session.demoDate).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                            timeZone: "UTC",
-                          })}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={href}
-                            className="whitespace-nowrap font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary"
-                          >
-                            Review Fitting →
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {unlinkedImports.map((batch) => {
-                    const customerName = batch.selectedGolfClient
-                      ? [batch.selectedGolfClient.firstName, batch.selectedGolfClient.lastName]
-                          .filter(Boolean)
-                          .join(" ") ||
-                        batch.selectedGolfClient.email ||
-                        "Unknown Client"
-                      : batch.originalFileName || "Unnamed Upload";
-
-                    return (
-                      <tr key={`import:${batch.id}`}>
-                        <td className="px-4 py-3 font-medium text-foreground">
-                          {customerName}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">{batch.status}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                          {new Date(batch.createdAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={getInProgressContinueUrl(batch)}
-                            className="whitespace-nowrap font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary"
-                          >
-                            Continue Import →
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <FittingReviewItemsTable
+            sessions={sessions}
+            unlinkedImports={unlinkedImports}
+          />
         )}
       </>
     );
@@ -193,6 +89,7 @@ export default async function StaffImportsPage({
     select: {
       id: true,
       status: true,
+      needsRefinalization: true,
       demoDate: true,
       accessInviteStatus: true,
       ghlOpportunityId: true,
@@ -237,56 +134,54 @@ export default async function StaffImportsPage({
     };
   });
 
-  // Separate finalized sessions (unfinalized sessions are now in inProgressBatches)
+  // Keep finalized opportunity history separate from the shared review queue.
   const finalizedSessions = sessions.filter((s) => s.status === "finalized");
-
-  // Fetch unfinalized import batches (actively in progress)
-  // These are batches in active review/approval workflow with no linked DemoSession yet
-  const inProgressBatches = await db.importBatch.findMany({
-    where: {
-      demoSessionId: null,
-      status: { in: ["uploaded", "parsed", "reviewing"] },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: {
-      id: true,
-      originalFileName: true,
-      status: true,
-      rowCount: true,
-      createdAt: true,
-      parserMode: true,
-      selectedGolfClientId: true,
-      selectedGolfClient: {
-        select: {
-          firstName: true,
-          lastName: true,
-          email: true,
-        },
+  const opportunityIds = [
+    ...new Set(
+      finalizedSessions.flatMap((session) =>
+        session.ghlOpportunityId ? [session.ghlOpportunityId] : []
+      )
+    ),
+  ];
+  const opportunityFilter = parseOpportunityHistoryFilter(
+    opportunityFilterParam
+  );
+  const [reviewItems, legacyBatches, opportunityMetadata] = await Promise.all([
+    getNeedsReviewItems(),
+    db.importBatch.findMany({
+      where: {
+        demoSessionId: null,
+        status: { in: ["approved", "failed"] },
       },
-    },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        originalFileName: true,
+        status: true,
+        rowCount: true,
+        createdAt: true,
+      },
+    }),
+    getOpportunityMetadataByIds(opportunityIds),
+  ]);
+  const reviewItemCount =
+    reviewItems.sessions.length + reviewItems.unlinkedImports.length;
+  const historySessions = finalizedSessions.filter((session) => {
+    const activity = session.ghlOpportunityId
+      ? opportunityMetadata.byOpportunityId[session.ghlOpportunityId]
+          ?.activity ?? "unknown"
+      : "unknown";
+    return matchesOpportunityHistoryFilter(activity, opportunityFilter);
   });
+  const unknownGroupCount = opportunityIds.filter(
+    (id) =>
+      opportunityMetadata.byOpportunityId[id]?.activity === "unknown" ||
+      !opportunityMetadata.byOpportunityId[id]
+  ).length;
 
-  // Fetch genuine legacy/abandoned batches (no demoSession)
-  // These are batches that reached "approved" but never transitioned to a DemoSession (old workflow),
-  // or batches that failed and were abandoned.
-  const legacyBatches = await db.importBatch.findMany({
-    where: {
-      demoSessionId: null,
-      status: { in: ["approved", "failed"] },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: {
-      id: true,
-      originalFileName: true,
-      status: true,
-      rowCount: true,
-      createdAt: true,
-    },
-  });
-
-  const hasAny = sessions.length > 0 || inProgressBatches.length > 0 || legacyBatches.length > 0;
+  const hasAny =
+    sessions.length > 0 || reviewItemCount > 0 || legacyBatches.length > 0;
 
   return (
     <>
@@ -322,6 +217,49 @@ export default async function StaffImportsPage({
         </div>
       </div>
 
+      <section className="mb-6" aria-label="Opportunity status filters">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Opportunity groups
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(["all", "active", "inactive"] as const).map((filterValue) => {
+            const isSelected = opportunityFilter === filterValue;
+            const href =
+              filterValue === "all"
+                ? "/staff/imports"
+                : `/staff/imports?opportunity=${filterValue}`;
+            const label =
+              filterValue === "all"
+                ? "All"
+                : filterValue === "active"
+                  ? "Active"
+                  : "Inactive";
+
+            return (
+              <Link
+                key={filterValue}
+                href={href}
+                aria-current={isSelected ? "page" : undefined}
+                className={
+                  isSelected
+                    ? "rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
+                    : "rounded-full border border-border bg-card px-3 py-1.5 text-sm font-semibold text-foreground hover:bg-muted"
+                }
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+        {unknownGroupCount > 0 && opportunityFilter !== "all" && (
+          <p className="mt-2 text-sm text-amber-800 dark:text-amber-200">
+            {unknownGroupCount} opportunity group
+            {unknownGroupCount === 1 ? " could not" : "s could not"} be
+            classified and are not included in this filter. Use All to view them.
+          </p>
+        )}
+      </section>
+
       {/* ── Empty state ─────────────────────────────────────────────────────── */}
       {!hasAny && (
         <div className="rounded-xl border border-dashed border-border bg-card px-8 py-16 text-center">
@@ -341,97 +279,43 @@ export default async function StaffImportsPage({
         </div>
       )}
 
-      {/* ── Fittings in progress (unfinalized imports + pending sessions) ───── */}
-      {inProgressBatches.length > 0 && (
+      {/* ── Fittings in progress and requiring re-finalization ──────────────── */}
+      {reviewItemCount > 0 && (
         <div className="mb-8">
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground font-subheading uppercase tracking-wide">
-            Fittings in Progress ({inProgressBatches.length})
+            Fittings in Progress ({reviewItemCount})
           </h2>
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-            <table className="min-w-full text-sm font-body">
-              <thead className="border-b border-border bg-muted">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-                    Customer / File
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-                    Clubs
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap">
-                    Uploaded
-                  </th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {inProgressBatches.map((batch) => {
-                  const statusStyle =
-                    BATCH_STATUS_STYLES[batch.status] ?? "bg-muted text-muted-foreground";
-                  const clientName = batch.selectedGolfClient
-                    ? [batch.selectedGolfClient.firstName, batch.selectedGolfClient.lastName]
-                        .filter(Boolean)
-                        .join(" ") || batch.selectedGolfClient.email || "Unknown Client"
-                    : batch.originalFileName || "Unnamed Upload";
-                  const uploadedDateStr = new Date(batch.createdAt).toLocaleDateString(
-                    "en-US",
-                    { month: "short", day: "numeric", year: "numeric" },
-                  );
-                  const continueUrl = getInProgressContinueUrl(batch);
-
-                  return (
-                    <tr key={batch.id} className="border-t border-border hover:bg-card/50 transition-colors">
-                      <td className="px-4 py-3">
-                        <span className="font-medium text-foreground">
-                          {clientName}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${statusStyle}`}
-                        >
-                          {batch.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                        {batch.rowCount > 0 ? batch.rowCount : <span className="text-muted-foreground/50">—</span>}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                        {uploadedDateStr}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-5">
-                          <Link
-                            href={continueUrl}
-                            className="text-sm font-medium text-primary hover:text-primary-hover hover:underline whitespace-nowrap transition-colors"
-                          >
-                            Continue →
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Includes linked sessions, unlinked reviewable imports, and fittings
+            requiring re-finalization.
+          </p>
+          <FittingReviewItemsTable
+            sessions={reviewItems.sessions}
+            unlinkedImports={reviewItems.unlinkedImports}
+          />
         </div>
       )}
 
       {/* ── Finalized sessions (grouped by opportunity) ────────────────────── */}
-      {finalizedSessions.length > 0 && (
+      {historySessions.length > 0 || opportunityFilter !== "all" ? (
         <div className="mb-8">
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground font-subheading uppercase tracking-wide">
             Fittings by Opportunity
           </h2>
-          <OpportunityDrawerWrapper sessions={finalizedSessions} />
+          {historySessions.length > 0 ? (
+            <OpportunityDrawerWrapper
+              sessions={historySessions}
+              opportunityMetadata={opportunityMetadata.byOpportunityId}
+            />
+          ) : (
+            <div className="rounded-xl border border-border bg-card px-6 py-10 text-center shadow-sm">
+              <p className="text-sm text-muted-foreground">
+                No fitting groups match this opportunity filter.
+              </p>
+            </div>
+          )}
         </div>
-      )}
-
-      {/* ── Pending imports (unfinalized sessions) ──────────────────────────── */}
-      {/* This section is now covered by "Fittings in Progress" above */}
+      ) : null}
 
       {/* ── Legacy uploads (approved or failed batches with no session) ─────── */}
       {legacyBatches.length > 0 && (

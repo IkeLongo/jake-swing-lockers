@@ -6,6 +6,7 @@ export interface PipelineCardProps {
   name: string;
   context: string;
   status: string;
+  stageLabel?: string;
   timeInStage?: string;
   statusVariant?: PipelineStatusVariant;
   statusIcon?: React.ReactNode;
@@ -35,6 +36,7 @@ export default function PipelineCard({
   name,
   context,
   status,
+  stageLabel,
   timeInStage,
   statusVariant = "default",
   statusIcon,
@@ -71,6 +73,14 @@ export default function PipelineCard({
           </span>
         )}
       </div>
+      {stageLabel && (
+        <p
+          className="text-[11px] text-muted-foreground font-body"
+          title={`GHL stage: ${stageLabel}`}
+        >
+          GHL stage: {stageLabel}
+        </p>
+      )}
     </>
   );
 

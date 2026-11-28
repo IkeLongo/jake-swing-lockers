@@ -79,8 +79,17 @@ test("needs-review URL filter and dashboard population stay aligned", async () =
           ]);
           return expectedSessions.length;
         },
-        async findMany({ where }: { where: { OR: unknown[] } }) {
-          assert.deepEqual(where.OR, [
+        async findMany(args: {
+          where: { OR: unknown[] };
+          select: {
+            importBatches: {
+              where: { status: { in: string[] } };
+              orderBy: { createdAt: string };
+              take: number;
+            };
+          };
+        }) {
+          assert.deepEqual(args.where.OR, [
             { status: { in: reviewableSessionStatuses } },
             { needsRefinalization: true },
             {
@@ -89,6 +98,17 @@ test("needs-review URL filter and dashboard population stay aligned", async () =
               },
             },
           ]);
+          assert.deepEqual(args.select.importBatches, {
+            where: { status: { in: reviewableImportStatuses } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: {
+              id: true,
+              status: true,
+              parserMode: true,
+              rowCount: true,
+            },
+          });
           return expectedSessions;
         },
       },
@@ -109,6 +129,8 @@ test("needs-review URL filter and dashboard population stay aligned", async () =
     const {
       getNeedsReviewCount,
       getNeedsReviewItems,
+      getNeedsReviewImportUrl,
+      getNeedsReviewSessionUrl,
       isNeedsReviewFilter,
     } = await import("@/lib/queries/fitting-review");
 
@@ -124,6 +146,19 @@ test("needs-review URL filter and dashboard population stay aligned", async () =
     assert.deepEqual(
       items.unlinkedImports.map((batch) => batch.id),
       [21, 22]
+    );
+    assert.equal(
+      getNeedsReviewSessionUrl({
+        id: 13,
+        importBatches: [
+          { id: 14, parserMode: "trackman-result", status: "reviewing", rowCount: 6 },
+        ],
+      }),
+      "/staff/imports/14/map"
+    );
+    assert.equal(
+      getNeedsReviewImportUrl({ id: 22, parserMode: "other" }),
+      "/staff/imports/22"
     );
     assert.equal(await getNeedsReviewCount(), 5);
   } finally {

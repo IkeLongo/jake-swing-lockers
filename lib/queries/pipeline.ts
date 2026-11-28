@@ -1,10 +1,9 @@
 import { db } from "@/lib/db";
-import { getOpportunityById } from "@/lib/ghl/opportunities";
 import {
   formatPipelineDate,
   getPrimarySessionSwingLockerSummary,
 } from "@/lib/pipeline/swing-locker";
-import { mapGhlStageToJlStage } from "@/lib/pipeline/stages";
+import { getOpportunityMetadataByIds } from "@/lib/pipeline/opportunity-metadata";
 import type { PipelineCustomer, PipelineStatusVariant } from "@/lib/pipeline/types";
 import { isPurchaseRequestEditableStatus } from "@/lib/purchase-request-status";
 
@@ -19,9 +18,9 @@ export interface PipelineCustomersResult {
  * Rules:
  * - One PipelineCard = One active GHL Opportunity.
  * - Multiple DemoSessions with the same ghlOpportunityId are grouped into one record.
- * - GHL is the source of truth for opportunity stage.
- * - If an opportunity stage maps to null (non-active or unknown), it is excluded.
- * - If an opportunity fails to fetch, it is excluded and retrieval is marked incomplete.
+ * - GHL is the source of truth for pipeline, status, and stage.
+ * - Only locally linked opportunities classified as active are included.
+ * - Unavailable or unrecognized GHL data marks retrieval incomplete.
  */
 export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
   // 1. Query DemoSessions that have an associated GHL opportunity
@@ -106,52 +105,21 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
     }
   }
 
-  // 3. For each unique opportunity ID, fetch the GHL opportunity safely
+  // 3. Resolve each distinct opportunity once and classify from its GHL fields.
   const oppEntries = Array.from(sessionsByOpportunityId.entries());
-  const oppResults = await Promise.allSettled(
-    oppEntries.map(async ([oppId, oppSessions]) => {
-      try {
-        const opp = await getOpportunityById(oppId);
-        return { oppId, oppSessions, opp };
-      } catch (err) {
-        console.warn("[getPipelineCustomers] Failed to fetch GHL opportunity", {
-          opportunityId: oppId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return { oppId, oppSessions, opp: null };
-      }
-    })
+  const opportunityMetadata = await getOpportunityMetadataByIds(
+    oppEntries.map(([oppId]) => oppId)
   );
 
-  const lockerOpenedStageId = process.env.GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID;
   const customers: PipelineCustomer[] = [];
-  let retrievalComplete = true;
+  const retrievalComplete = opportunityMetadata.retrievalComplete;
 
-  for (const res of oppResults) {
-    if (res.status !== "fulfilled") {
-      retrievalComplete = false;
-      continue;
-    }
-    const { oppId, oppSessions, opp } = res.value;
-
-    if (!opp) {
-      retrievalComplete = false;
-      continue;
-    }
-    if (
-      typeof opp.pipelineStageId !== "string" ||
-      opp.pipelineStageId.trim() === ""
-    ) {
-      retrievalComplete = false;
-      continue;
-    }
-
-    // 4. Map GHL stage to active JL stage
-    const jlStage = mapGhlStageToJlStage(opp.pipelineStageId);
-    if (!jlStage) {
-      // Excluded (closed/nurture/unmapped/unknown)
-      continue;
-    }
+  for (const [oppId, oppSessions] of oppEntries) {
+    const metadata = opportunityMetadata.byOpportunityId[oppId];
+    if (!metadata || metadata.activity === "unknown") continue;
+    if (metadata.activity === "inactive") continue;
+    const jlStage = metadata.boardStage;
+    if (!jlStage) continue;
 
     // 5. Select most recent session as primary display session
     const sortedSessions = [...oppSessions].sort((a, b) => {
@@ -170,7 +138,7 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
       [primarySession.client.firstName, primarySession.client.lastName]
         .filter(Boolean)
         .join(" ") ||
-      opp.name ||
+      metadata.opportunityName ||
       `Client #${primarySession.client.id}`;
 
     // Club & Fitting details
@@ -213,18 +181,20 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
       status = primarySession.status === "reviewing" ? "Demo in review" : "Demo submitted";
       statusVariant = "info";
     } else if (jlStage === "locker-sent") {
-      if (lockerOpenedStageId && opp.pipelineStageId === lockerOpenedStageId) {
-        status = "Locker opened";
-        statusVariant = "success";
-      } else {
-        status = "Locker sent";
-        statusVariant = "default";
-      }
+      status = "Locker sent";
+      statusVariant = "default";
     } else if (jlStage === "engaged") {
-      status = "In conversation";
-      statusVariant = "info";
+      status =
+        metadata.stageKey === "locker-opened"
+          ? "Locker opened"
+          : "In conversation";
+      statusVariant =
+        metadata.stageKey === "locker-opened" ? "success" : "info";
     } else if (jlStage === "considering") {
-      status = "Considering purchase";
+      status =
+        metadata.stageKey === "needs-another-fitting"
+          ? "Needs another fitting"
+          : "Considering purchase";
       statusVariant = "success";
     }
 
@@ -233,6 +203,8 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
       clientId: primarySession.client.id,
       name: clientName,
       stage: jlStage,
+      actualStageLabel:
+        metadata.stageLabel ?? metadata.configuredStageLabel ?? undefined,
       fittingType,
       product,
       status,

@@ -314,6 +314,7 @@ export default function SalesPipeline({
                       name={customer.name}
                       context={contextText}
                       status={customer.status}
+                      stageLabel={customer.actualStageLabel}
                       timeInStage={customer.timeInStage}
                       statusVariant={customer.statusVariant}
                       onClick={() => setSelectedCustomer(customer)}
