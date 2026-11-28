@@ -4,36 +4,19 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import DashboardHeader from "@/app/staff/_components/dashboard/DashboardHeader";
 import DashboardStats from "@/app/staff/_components/DashboardStats";
-import NeedsAttention, {
-  type AttentionItem,
-} from "@/app/staff/_components/NeedsAttention";
+import NeedsAttention from "@/app/staff/_components/NeedsAttention";
 import SalesPipeline from "@/app/staff/_components/SalesPipeline";
-import { getCustomerNextAction } from "@/lib/pipeline/next-action";
+import { buildDashboardAttentionItems } from "@/lib/pipeline/dashboard-attention";
 import { getPipelineCustomers } from "@/lib/queries/pipeline";
+import {
+  getPurchaseRequestDashboardStats,
+  listNewPurchaseRequestAttentionSummaries,
+} from "@/lib/queries/purchase-requests";
 
 export const metadata: Metadata = {
   title: "Dashboard — Jake Swing Lockers Staff",
   robots: { index: false, follow: false },
 };
-
-function getAttentionCopy(actionId: AttentionItem["actionId"], label: string) {
-  if (actionId === "send-swing-locker") {
-    return {
-      reason: "Swing Locker ready for review",
-      actionLabel: "Review & Send",
-    };
-  }
-
-  if (actionId === "review-demo") {
-    return { reason: label, actionLabel: "Review Demo" };
-  }
-
-  if (actionId === "review-purchase-interest") {
-    return { reason: label, actionLabel: "Review Request" };
-  }
-
-  return { reason: label, actionLabel: label };
-}
 
 export default async function StaffDashboardPage() {
   // ── Load current staff user role ───────────────────────────────────────────
@@ -64,28 +47,16 @@ export default async function StaffDashboardPage() {
     redirect("/staff/login");
   }
 
-  const pipelineCustomers = await getPipelineCustomers();
-  const attentionItems: AttentionItem[] = pipelineCustomers.flatMap((customer) => {
-    const nextAction = getCustomerNextAction(customer);
-    if (!nextAction.requiresAttention) return [];
-
-    const context = customer.product
-      ? `${customer.fittingType} • ${customer.product}`
-      : customer.fittingType;
-    const attentionCopy = getAttentionCopy(nextAction.id, nextAction.label);
-
-    return [
-      {
-        id: customer.id,
-        customerName: customer.name,
-        context,
-        reason: attentionCopy.reason,
-        actionId: nextAction.id,
-        actionLabel: nextAction.href ? attentionCopy.actionLabel : undefined,
-        href: nextAction.href,
-      },
-    ];
-  });
+  const [pipelineCustomers, purchaseRequestStats, newPurchaseRequests] =
+    await Promise.all([
+      getPipelineCustomers(),
+      getPurchaseRequestDashboardStats(),
+      listNewPurchaseRequestAttentionSummaries(),
+    ]);
+  const attentionItems = buildDashboardAttentionItems(
+    pipelineCustomers,
+    newPurchaseRequests
+  );
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
@@ -96,8 +67,9 @@ export default async function StaffDashboardPage() {
         activeLeadsChange="+3 this week"
         needsReview={3}
         needsReviewDescription="3 demos waiting"
-        purchaseInterest={2}
-        purchaseInterestDescription="1 new today"
+        openPurchaseRequests={purchaseRequestStats.openRequestCount}
+        newPurchaseRequests={purchaseRequestStats.newRequestCount}
+        inProgressPurchaseRequests={purchaseRequestStats.inProgressCount}
         lockerOpenRate={67}
         lockerOpened={20}
         lockerSent={30}

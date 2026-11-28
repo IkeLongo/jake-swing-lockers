@@ -1,6 +1,10 @@
 import { db } from "@/lib/db";
-import { type PurchaseRequestStatus } from "@/lib/purchase-request-status";
-import { isPurchaseRequestLockedStatus } from "@/lib/purchase-request-status";
+import {
+  LEGACY_PURCHASE_REQUEST_STATUS_MAP,
+  isPurchaseRequestLockedStatus,
+  toCanonicalPurchaseRequestStatus,
+  type PurchaseRequestStatus,
+} from "@/lib/purchase-request-status";
 import {
   buildPurchaseRequestClubSnapshots,
   purchaseClubName,
@@ -30,6 +34,34 @@ export interface PurchaseRequestSummary {
     serializedDemoDateForClient?: string;
   };
 }
+
+export interface PurchaseRequestDashboardStats {
+  newRequestCount: number;
+  inProgressCount: number;
+  openRequestCount: number;
+}
+
+export interface PurchaseRequestAttentionSummary {
+  id: number;
+  status: string;
+  clientName: string;
+  requestedClubCount: number;
+  ghlOpportunityId: string | null;
+  assignedStaffUser: {
+    id: number;
+    name: string | null;
+    isActive: boolean;
+  } | null;
+  estimatedSubtotal: number | null;
+  missingPriceCount: number;
+}
+
+const NEW_REQUEST_STORED_STATUSES = [
+  "new_request",
+  ...Object.keys(LEGACY_PURCHASE_REQUEST_STATUS_MAP).filter(
+    (status) => toCanonicalPurchaseRequestStatus(status) === "new_request"
+  ),
+];
 
 export interface ExistingPurchaseRequest {
   id: number;
@@ -110,6 +142,82 @@ export type ReplacePurchaseRequestItemsResult =
     };
 
 // ── Queries ───────────────────────────────────────────────────────────────────
+
+export async function getPurchaseRequestDashboardStats(): Promise<PurchaseRequestDashboardStats> {
+  const requests = await db.purchaseRequest.findMany({
+    select: { status: true },
+  });
+
+  let newRequestCount = 0;
+  let inProgressCount = 0;
+  for (const request of requests) {
+    const status = toCanonicalPurchaseRequestStatus(request.status);
+    if (status === "new_request") newRequestCount += 1;
+    else if (status === "reviewing") inProgressCount += 1;
+  }
+
+  return {
+    newRequestCount,
+    inProgressCount,
+    openRequestCount: newRequestCount + inProgressCount,
+  };
+}
+
+export async function listNewPurchaseRequestAttentionSummaries(): Promise<
+  PurchaseRequestAttentionSummary[]
+> {
+  const rows = await db.purchaseRequest.findMany({
+    where: { status: { in: NEW_REQUEST_STORED_STATUSES } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      golfClientId: true,
+      golfClient: {
+        select: { firstName: true, lastName: true },
+      },
+      demoSession: {
+        select: {
+          ghlOpportunityId: true,
+          assignedStaffUser: {
+            select: { id: true, name: true, isActive: true },
+          },
+        },
+      },
+      items: {
+        select: { estimatedPrice: true },
+      },
+    },
+  });
+
+  return rows
+    .filter((row) => toCanonicalPurchaseRequestStatus(row.status) === "new_request")
+    .map((row) => {
+      const prices = row.items
+        .map((item) =>
+          item.estimatedPrice == null ? null : Number(item.estimatedPrice)
+        )
+        .filter((price): price is number => price != null);
+      const clientName =
+        [row.golfClient.firstName, row.golfClient.lastName]
+          .filter(Boolean)
+          .join(" ") || `Client #${row.golfClientId}`;
+
+      return {
+        id: row.id,
+        status: row.status,
+        clientName,
+        requestedClubCount: row.items.length,
+        ghlOpportunityId: row.demoSession.ghlOpportunityId,
+        assignedStaffUser: row.demoSession.assignedStaffUser,
+        estimatedSubtotal:
+          prices.length > 0
+            ? prices.reduce((sum, price) => sum + price, 0)
+            : null,
+        missingPriceCount: row.items.length - prices.length,
+      };
+    });
+}
 
 /**
  * Returns the full detail for a single purchase request (staff view).

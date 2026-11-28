@@ -12,8 +12,9 @@ export interface DashboardStatsProps {
   activeLeadsChange?: string;
   needsReview: number;
   needsReviewDescription?: string;
-  purchaseInterest: number;
-  purchaseInterestDescription?: string;
+  openPurchaseRequests: number;
+  newPurchaseRequests: number;
+  inProgressPurchaseRequests: number;
   lockerOpenRate: number;
   lockerOpened?: number;
   lockerSent?: number;
@@ -24,8 +25,9 @@ export default function DashboardStats({
   activeLeadsChange,
   needsReview,
   needsReviewDescription,
-  purchaseInterest,
-  purchaseInterestDescription,
+  openPurchaseRequests,
+  newPurchaseRequests,
+  inProgressPurchaseRequests,
   lockerOpenRate,
   lockerOpened,
   lockerSent,
@@ -52,9 +54,9 @@ export default function DashboardStats({
       />
 
       <StatCard
-        label="Purchase Interest"
-        value={purchaseInterest}
-        description={purchaseInterestDescription}
+        label="Open Purchase Requests"
+        value={openPurchaseRequests}
+        description={`${newPurchaseRequests} new · ${inProgressPurchaseRequests} in progress`}
         icon={<IconShoppingCart className="h-5 w-5" />}
       />
 
