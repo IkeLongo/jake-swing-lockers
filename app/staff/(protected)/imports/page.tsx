@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { calculateFittingValue } from "@/lib/fitting-value";
+import {
+  getNeedsReviewItems,
+  isNeedsReviewFilter,
+} from "@/lib/queries/fitting-review";
 import DeleteBatchButton from "./_components/DeleteBatchButton";
 import OpportunityDrawerWrapper from "./_components/OpportunityDrawerWrapper";
 
@@ -22,8 +26,6 @@ const BATCH_STATUS_STYLES: Record<string, string> = {
 function getInProgressContinueUrl(batch: {
   id: number;
   parserMode: string;
-  status: string;
-  selectedGolfClientId: number | null;
 }): string {
   const base = `/staff/imports/${batch.id}`;
   
@@ -37,7 +39,153 @@ function getInProgressContinueUrl(batch: {
   return `${base}/map`;
 }
 
-export default async function StaffImportsPage() {
+export default async function StaffImportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string | string[] }>;
+}) {
+  const { filter } = await searchParams;
+  if (isNeedsReviewFilter(filter)) {
+    const { sessions, unlinkedImports } = await getNeedsReviewItems();
+    const reviewItemCount = sessions.length + unlinkedImports.length;
+
+    return (
+      <>
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <Link
+              href="/staff/dashboard"
+              className="mb-6 underline inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground font-body transition-colors"
+            >
+              ← Back to Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground font-heading">
+              Fittings Requiring Review
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground font-body">
+              {reviewItemCount} imports or fittings need review or re-finalization.
+            </p>
+          </div>
+          <Link
+            href="/staff/imports"
+            className="shrink-0 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground shadow-xs hover:bg-muted transition-colors font-body"
+          >
+            All Fitting History
+          </Link>
+        </div>
+
+        {reviewItemCount === 0 ? (
+          <div className="rounded-xl border border-border bg-card px-6 py-12 text-center shadow-sm">
+            <p className="font-body text-sm text-muted-foreground">
+              No imports or fittings currently require review.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm font-body">
+                <thead>
+                  <tr className="border-b border-border bg-muted/50">
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Customer / File
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Date
+                    </th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {sessions.map((session) => {
+                    const latestBatch = session.importBatches[0] ?? null;
+                    const customerName =
+                      [session.client.firstName, session.client.lastName]
+                        .filter(Boolean)
+                        .join(" ") ||
+                      session.client.email ||
+                      `Client #${session.clientId}`;
+                    const status = session.needsRefinalization
+                      ? "Needs re-finalization"
+                      : latestBatch?.status ?? session.status;
+                    const href = latestBatch
+                      ? getInProgressContinueUrl(latestBatch)
+                      : `/staff/demo-sessions/${session.id}/upload`;
+
+                    return (
+                      <tr key={`session:${session.id}`}>
+                        <td className="px-4 py-3">
+                          <span className="font-medium text-foreground">
+                            {customerName}
+                          </span>
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            Fitting #{session.id}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{status}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                          {new Date(session.demoDate).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            timeZone: "UTC",
+                          })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={href}
+                            className="whitespace-nowrap font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary"
+                          >
+                            Review Fitting →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {unlinkedImports.map((batch) => {
+                    const customerName = batch.selectedGolfClient
+                      ? [batch.selectedGolfClient.firstName, batch.selectedGolfClient.lastName]
+                          .filter(Boolean)
+                          .join(" ") ||
+                        batch.selectedGolfClient.email ||
+                        "Unknown Client"
+                      : batch.originalFileName || "Unnamed Upload";
+
+                    return (
+                      <tr key={`import:${batch.id}`}>
+                        <td className="px-4 py-3 font-medium text-foreground">
+                          {customerName}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">{batch.status}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                          {new Date(batch.createdAt).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={getInProgressContinueUrl(batch)}
+                            className="whitespace-nowrap font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary"
+                          >
+                            Continue Import →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   // Fetch DemoSessions with linked client + import batch summary
   const sessionsRaw = await db.demoSession.findMany({
     orderBy: { createdAt: "desc" },

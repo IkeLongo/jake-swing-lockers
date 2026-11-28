@@ -268,7 +268,7 @@ export default function SalesPipeline({
   const [selectedCustomer, setSelectedCustomer] = useState<PipelineCustomer | null>(null);
 
   return (
-    <section className="space-y-4">
+    <section id="customer-pipeline" className="space-y-4">
       {/* ── Section Header ────────────────────────────────────────────── */}
       <div className="flex flex-row items-center justify-between gap-4">
         <div>
@@ -282,7 +282,7 @@ export default function SalesPipeline({
 
         <Link
           href="/staff/clients"
-          className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:text-primary-hover font-body transition-colors shrink-0"
+          className="inline-flex items-center gap-1 rounded-sm text-sm font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background font-body shrink-0"
         >
           View All
           <IconChevronRight className="h-4 w-4" />

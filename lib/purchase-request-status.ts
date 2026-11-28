@@ -14,6 +14,10 @@ export const PURCHASE_REQUEST_VALUE_STATUSES = [
 ] as const;
 
 export type PurchaseRequestStatus = (typeof PURCHASE_REQUEST_STATUSES)[number];
+export type PurchaseRequestStatusFilter =
+  | PurchaseRequestStatus
+  | "all"
+  | "open";
 
 export const PURCHASE_REQUEST_EDITABLE_STATUSES = [
   "new_request",
@@ -65,6 +69,26 @@ export function toCanonicalPurchaseRequestStatus(
   return (PURCHASE_REQUEST_STATUSES as readonly string[]).includes(displayStatus)
     ? (displayStatus as PurchaseRequestStatus)
     : null;
+}
+
+export function parsePurchaseRequestStatusFilter(
+  value: string | string[] | undefined
+): PurchaseRequestStatusFilter {
+  if (value === "all" || value === "open") return value;
+  if (typeof value !== "string") return "all";
+  return PURCHASE_REQUEST_STATUSES.find((status) => status === value) ?? "all";
+}
+
+export function matchesPurchaseRequestStatusFilter(
+  status: string,
+  filter: PurchaseRequestStatusFilter
+): boolean {
+  const canonicalStatus = toCanonicalPurchaseRequestStatus(status);
+  if (filter === "all") return true;
+  if (filter === "open") {
+    return canonicalStatus === "new_request" || canonicalStatus === "reviewing";
+  }
+  return canonicalStatus === filter;
 }
 
 export function getPurchaseRequestStatusLabel(status: string): string {

@@ -7,6 +7,7 @@ import {
   STAFF_SESSION_COOKIE,
   verifyStaffSessionToken,
 } from "@/lib/auth/session";
+import { parsePurchaseRequestStatusFilter } from "@/lib/purchase-request-status";
 import { listAllPurchaseRequests } from "@/lib/queries/purchase-requests";
 import { PurchaseRequestsTable } from "./_components/PurchaseRequestsTable";
 
@@ -15,7 +16,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function PurchaseRequestsPage() {
+export default async function PurchaseRequestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string | string[] }>;
+}) {
+  const { status } = await searchParams;
   const sessionCookie = (await cookies()).get(STAFF_SESSION_COOKIE)?.value;
   const sessionResult = sessionCookie
     ? verifyStaffSessionToken(sessionCookie)
@@ -74,8 +80,10 @@ export default async function PurchaseRequestsPage() {
 
       {/* ── Table ───────────────────────────────────────────────────────────── */}
       <PurchaseRequestsTable
+        key={parsePurchaseRequestStatusFilter(status)}
         initialRequests={requestsForClient}
         currentStaffUserId={currentStaffUser.id}
+        initialStatusFilter={parsePurchaseRequestStatusFilter(status)}
       />
     </>
   );

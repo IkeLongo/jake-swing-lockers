@@ -8,6 +8,11 @@ import { mapGhlStageToJlStage } from "@/lib/pipeline/stages";
 import type { PipelineCustomer, PipelineStatusVariant } from "@/lib/pipeline/types";
 import { isPurchaseRequestEditableStatus } from "@/lib/purchase-request-status";
 
+export interface PipelineCustomersResult {
+  customers: PipelineCustomer[];
+  retrievalComplete: boolean;
+}
+
 /**
  * Loads active pipeline customers by querying DemoSessions grouped by GHL opportunity ID.
  *
@@ -16,9 +21,9 @@ import { isPurchaseRequestEditableStatus } from "@/lib/purchase-request-status";
  * - Multiple DemoSessions with the same ghlOpportunityId are grouped into one record.
  * - GHL is the source of truth for opportunity stage.
  * - If an opportunity stage maps to null (non-active or unknown), it is excluded.
- * - If an opportunity fails to fetch, it is excluded safely without breaking the whole board.
+ * - If an opportunity fails to fetch, it is excluded and retrieval is marked incomplete.
  */
-export async function getPipelineCustomers(): Promise<PipelineCustomer[]> {
+export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
   // 1. Query DemoSessions that have an associated GHL opportunity
   const sessions = await db.demoSession.findMany({
     where: {
@@ -85,7 +90,7 @@ export async function getPipelineCustomers(): Promise<PipelineCustomer[]> {
   });
 
   if (sessions.length === 0) {
-    return [];
+    return { customers: [], retrievalComplete: true };
   }
 
   // 2. Group DemoSessions by ghlOpportunityId
@@ -120,12 +125,24 @@ export async function getPipelineCustomers(): Promise<PipelineCustomer[]> {
 
   const lockerOpenedStageId = process.env.GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID;
   const customers: PipelineCustomer[] = [];
+  let retrievalComplete = true;
 
   for (const res of oppResults) {
-    if (res.status !== "fulfilled") continue;
+    if (res.status !== "fulfilled") {
+      retrievalComplete = false;
+      continue;
+    }
     const { oppId, oppSessions, opp } = res.value;
 
     if (!opp) {
+      retrievalComplete = false;
+      continue;
+    }
+    if (
+      typeof opp.pipelineStageId !== "string" ||
+      opp.pipelineStageId.trim() === ""
+    ) {
+      retrievalComplete = false;
       continue;
     }
 
@@ -248,5 +265,5 @@ export async function getPipelineCustomers(): Promise<PipelineCustomer[]> {
     });
   }
 
-  return customers;
+  return { customers, retrievalComplete };
 }

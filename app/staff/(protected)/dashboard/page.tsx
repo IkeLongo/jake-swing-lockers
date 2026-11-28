@@ -12,6 +12,7 @@ import {
   getPurchaseRequestDashboardStats,
   listNewPurchaseRequestAttentionSummaries,
 } from "@/lib/queries/purchase-requests";
+import { getNeedsReviewCount } from "@/lib/queries/fitting-review";
 
 export const metadata: Metadata = {
   title: "Dashboard — Jake Swing Lockers Staff",
@@ -47,12 +48,18 @@ export default async function StaffDashboardPage() {
     redirect("/staff/login");
   }
 
-  const [pipelineCustomers, purchaseRequestStats, newPurchaseRequests] =
-    await Promise.all([
-      getPipelineCustomers(),
-      getPurchaseRequestDashboardStats(),
-      listNewPurchaseRequestAttentionSummaries(),
-    ]);
+  const [
+    pipelineResult,
+    purchaseRequestStats,
+    newPurchaseRequests,
+    needsReviewCount,
+  ] = await Promise.all([
+    getPipelineCustomers(),
+    getPurchaseRequestDashboardStats(),
+    listNewPurchaseRequestAttentionSummaries(),
+    getNeedsReviewCount(),
+  ]);
+  const pipelineCustomers = pipelineResult.customers;
   const attentionItems = buildDashboardAttentionItems(
     pipelineCustomers,
     newPurchaseRequests
@@ -63,16 +70,18 @@ export default async function StaffDashboardPage() {
       <DashboardHeader />
 
       <DashboardStats
-        activeLeads={12}
-        activeLeadsChange="+3 this week"
-        needsReview={3}
-        needsReviewDescription="3 demos waiting"
+        activeOpportunities={
+          pipelineResult.retrievalComplete ? pipelineCustomers.length : null
+        }
+        activeOpportunitiesDescription={
+          pipelineResult.retrievalComplete
+            ? "Mapped opportunities linked to local fittings"
+            : "GHL retrieval unavailable or incomplete"
+        }
+        needsReview={needsReviewCount}
         openPurchaseRequests={purchaseRequestStats.openRequestCount}
         newPurchaseRequests={purchaseRequestStats.newRequestCount}
         inProgressPurchaseRequests={purchaseRequestStats.inProgressCount}
-        lockerOpenRate={67}
-        lockerOpened={20}
-        lockerSent={30}
       />
 
       <NeedsAttention items={attentionItems} />

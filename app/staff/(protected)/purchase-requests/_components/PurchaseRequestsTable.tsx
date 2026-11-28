@@ -8,16 +8,19 @@ import {
   PURCHASE_REQUEST_STATUS_STYLES,
   PURCHASE_REQUEST_STATUSES,
   PURCHASE_REQUEST_STATUS_LABELS,
+  matchesPurchaseRequestStatusFilter,
+  parsePurchaseRequestStatusFilter,
   toCanonicalPurchaseRequestStatus,
+  type PurchaseRequestStatusFilter,
   type PurchaseRequestStatus,
 } from "@/lib/purchase-request-status";
 
 interface Props {
   initialRequests: PurchaseRequestSummary[];
   currentStaffUserId: number;
+  initialStatusFilter: PurchaseRequestStatusFilter;
 }
 
-type StatusFilter = PurchaseRequestStatus | "all";
 type StaffFilter = string;
 
 interface RowDateDebug {
@@ -69,6 +72,7 @@ function formatSessionDateOnly(date: Date | string): string {
 export function PurchaseRequestsTable({
   initialRequests,
   currentStaffUserId,
+  initialStatusFilter,
 }: Props) {
   const debugDatesEnabled = process.env.NEXT_PUBLIC_DEBUG_DATES === "true";
   const router = useRouter();
@@ -76,7 +80,8 @@ export function PurchaseRequestsTable({
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] =
+    useState<PurchaseRequestStatusFilter>(initialStatusFilter);
   const [staffFilter, setStaffFilter] = useState<StaffFilter>("all");
 
   const assignedStaffOptions = useMemo(() => {
@@ -120,8 +125,7 @@ export function PurchaseRequestsTable({
         return false;
       }
 
-      const canonicalStatus = toCanonicalPurchaseRequestStatus(request.status);
-      if (statusFilter !== "all" && canonicalStatus !== statusFilter) {
+      if (!matchesPurchaseRequestStatusFilter(request.status, statusFilter)) {
         return false;
       }
 
@@ -294,11 +298,12 @@ export function PurchaseRequestsTable({
           <select
             value={statusFilter}
             onChange={(event) =>
-              setStatusFilter(event.target.value as StatusFilter)
+              setStatusFilter(parsePurchaseRequestStatusFilter(event.target.value))
             }
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           >
             <option value="all">All Statuses</option>
+            <option value="open">Open Requests</option>
             {PURCHASE_REQUEST_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {PURCHASE_REQUEST_STATUS_LABELS[status]}

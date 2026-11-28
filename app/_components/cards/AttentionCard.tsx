@@ -52,7 +52,7 @@ export default function AttentionCard({
       {href && actionLabel && (
         <Link
           href={href}
-          className="inline-flex items-center gap-1 self-start sm:self-auto text-sm font-semibold text-primary hover:text-primary-hover font-body transition-colors shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/50"
+          className="inline-flex items-center gap-1 self-start rounded-sm pt-2 text-sm font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:self-auto sm:pt-0 shrink-0 border-t sm:border-t-0 border-border/50"
         >
           {actionLabel}
           <IconChevronRight className="h-4 w-4" />
