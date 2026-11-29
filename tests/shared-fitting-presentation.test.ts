@@ -459,7 +459,7 @@ test("customer and staff share finalized fitting data without preview mutations"
   assert.match(draftPreview, /not yet finalized/);
 
   const customerPage = await CustomerPage({ params: Promise.resolve({ id: "31" }) });
-  const fittingElement = customerPage.props.children.props.children[1];
+  const fittingElement = customerPage.props.children.props.children[2];
   assert.equal(fittingElement.type, FittingPresentation);
   assert.equal(fittingElement.props.purchaseAction.type, PurchaseRequestTrigger);
   assert.deepEqual(fittingElement.props.purchaseAction.props, {
@@ -538,7 +538,7 @@ test("results and recommended equipment display finalized clubs in order", () =>
     tags: [] as string[],
     shaft: null, loft: null, clubSpeed: 88, ballSpeed: 120, smashFactor: null,
     spinRate: 2200, carryDistance: 190, totalDistance: 210, launchAngle: null,
-    avgMaxHeight: 30,
+    avgMaxHeight: 9.144,
     dispersion: null, estimatedPrice: null, approvedShotSnapshot: null,
   };
   const driver: CustomerDemoClub = {
@@ -576,7 +576,7 @@ test("results and recommended equipment display finalized clubs in order", () =>
   assert.match(results, /Demo Iron/);
   assert.match(results, />0\.0<\/td>/);
   assert.match(results, />213\.6<\/td>/);
-  assert.match(results, />98\.4<\/td>/);
+  assert.match(results, />30\.0<\/td>/);
   assert.match(results, /Club<\/th>[\s\S]*Avg Carry[\s\S]*Avg Total[\s\S]*Ball Speed[\s\S]*Avg Height/);
   assert.doesNotMatch(results, /Club speed|Spin rate|\$50|Estimated price/);
   const rows = results.match(/<tr class="border-t border-border">[\s\S]*?<\/tr>/g);

@@ -10,6 +10,7 @@ import {
   getPurchaseRequestStatusLabel,
   toCanonicalPurchaseRequestStatus,
 } from "@/lib/purchase-request-status";
+import { metersToFeet } from "@/lib/golf/flight/units";
 import { PurchaseRequestEditForm } from "./_components/PurchaseRequestEditForm";
 
 export const metadata: Metadata = {
@@ -125,7 +126,7 @@ function ClubCard({ item }: { item: PurchaseRequestDetailItem }) {
           <MetricPill label="Ball Speed" value={fmtNum(item.ballSpeed)} unit="mph" />
           <MetricPill
             label="Average Height"
-            value={fmtNum(item.avgMaxHeight === null ? null : item.avgMaxHeight * 3.28084)}
+            value={fmtNum(metersToFeet(item.avgMaxHeight))}
             unit="ft"
           />
         </div>

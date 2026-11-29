@@ -181,10 +181,7 @@ test("enriched TrackMan rows create summaries and persist exact associations", a
       clubName: data.clubName,
       tags: data.tags,
       shotCount: data.shotCount,
-      avgClubSpeed: data.avgClubSpeed,
-      avgBallSpeed: data.avgBallSpeed,
       avgSpinRate: data.avgSpinRate,
-      avgMaxHeight: data.avgMaxHeight,
       avgCarry: data.avgCarry,
       avgTotal: data.avgTotal,
       validCarryCount: data.validCarryCount,
@@ -194,10 +191,7 @@ test("enriched TrackMan rows create summaries and persist exact associations", a
         clubName: "Driver",
         tags: ["Demo"],
         shotCount: 1,
-        avgClubSpeed: 43,
-        avgBallSpeed: 58,
         avgSpinRate: 2300,
-        avgMaxHeight: 28,
         avgCarry: 146,
         avgTotal: 161,
         validCarryCount: 1,
@@ -206,16 +200,23 @@ test("enriched TrackMan rows create summaries and persist exact associations", a
         clubName: "Driver",
         tags: ["Demo", "Fit"],
         shotCount: 2,
-        avgClubSpeed: 46,
-        avgBallSpeed: 61,
         avgSpinRate: 2600,
-        avgMaxHeight: 31,
         avgCarry: 152,
         avgTotal: 167,
         validCarryCount: 2,
       },
     ],
   );
+  const mphPerMeterPerSecond = 2.2369362920544;
+  for (const [index, input] of [
+    { clubSpeed: 43, ballSpeed: 58, heightFt: 28 },
+    { clubSpeed: 46, ballSpeed: 61, heightFt: 31 },
+  ].entries()) {
+    const data = summaries[index]!.data;
+    assert.ok(Math.abs(Number(data.avgClubSpeed ?? 0) - input.clubSpeed * mphPerMeterPerSecond) < 0.00001);
+    assert.ok(Math.abs(Number(data.avgBallSpeed ?? 0) - input.ballSpeed * mphPerMeterPerSecond) < 0.00001);
+    assert.ok(Math.abs(Number(data.avgMaxHeight ?? 0) - input.heightFt * 0.3048) < 0.00001);
+  }
 
   const summaryIdByTags = new Map(
     summaries.map(({ id, data }) => [JSON.stringify(data.tags), id]),

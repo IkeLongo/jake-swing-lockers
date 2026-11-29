@@ -246,6 +246,64 @@ test("unsupported or missing unit metadata nulls affected values and records iss
   ]);
 });
 
+test("club summaries normalize imperial and metric source display units", () => {
+  const imperial = parseFileBuffer(
+    buildTrackManWorkbook(),
+    "imperial-session.xlsx",
+  );
+  const metric = parseFileBuffer(
+    buildTrackManWorkbook(
+      {
+        "Measurement.ClubSpeed": "160.9344",
+        "Measurement.BallSpeed": "193.1216",
+        "MaxHeight.Height": "9.144",
+        "Measurement.Carry": "201.168",
+        "Measurement.Total": "228.6",
+      },
+      {
+        "Measurement.ClubSpeed": { factor: "3.6", display: "[kph]" },
+        "Measurement.BallSpeed": { factor: "3.6", display: "[kph]" },
+        "MaxHeight.Height": { factor: "1", display: "[m]" },
+        "Measurement.Carry": { factor: "1", display: "[m]" },
+        "Measurement.Total": { factor: "1", display: "[m]" },
+      },
+    ),
+    "metric-session.xlsx",
+  );
+
+  for (const result of [imperial, metric]) {
+    const summary = aggregateTrackManClubGroups(result.rows)[0]?.summary;
+    assert.ok(summary);
+    assert.ok(Math.abs((summary.avgClubSpeed ?? 0) - 100) < 0.001);
+    assert.ok(Math.abs((summary.avgBallSpeed ?? 0) - 120) < 0.001);
+    assert.equal(summary.avgSpinRate, 2500);
+    assert.ok(Math.abs((summary.avgMaxHeight ?? 0) - 9.144) < 0.001);
+    assert.ok(Math.abs((summary.avgCarry ?? 0) - 220) < 0.001);
+    assert.ok(Math.abs((summary.avgTotal ?? 0) - 250) < 0.001);
+  }
+});
+
+test("unit normalization failure does not aggregate a raw measurement", () => {
+  const result = parseFileBuffer(
+    buildTrackManWorkbook(
+      {},
+      {
+        "Measurement.ClubSpeed": { factor: "9" },
+      },
+    ),
+    "invalid-units.xlsx",
+  );
+  const summary = aggregateTrackManClubGroups(result.rows)[0]?.summary;
+
+  assert.ok(summary);
+  assert.equal(summary.avgClubSpeed, null);
+  assert.equal(summary.validClubSpeedCount, 0);
+  assert.deepEqual(
+    measuredShotFrom(result).source.normalizationIssues,
+    ["Measurement.ClubSpeed has missing, unsupported, or inconsistent unit metadata."],
+  );
+});
+
 test("legacy rawData without measuredShot remains usable by summary aggregation", () => {
   const legacyRawData = {
     "Club.Type": "Driver",

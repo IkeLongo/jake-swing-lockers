@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { metersToFeet } from "@/lib/golf/flight/units";
 import type { CustomerClub, CustomerPurchaseClub, CustomerSessionDetail } from "@/lib/queries/customer-sessions";
 import { ExplorePerformance } from "./ExplorePerformance";
 import { SwingLockerHero } from "./SwingLockerHero";
@@ -69,7 +70,7 @@ function ClubResults({ clubs }: { clubs: CustomerClub[] }) {
                   <td className="px-4 py-4 text-right tabular-nums">{fmtNum(club.carryDistance)}</td>
                   <td className="px-4 py-4 text-right tabular-nums">{fmtNum(club.totalDistance)}</td>
                   <td className="px-4 py-4 text-right tabular-nums">{fmtNum(club.ballSpeed)}</td>
-                  <td className="px-5 py-4 text-right tabular-nums">{fmtNum(club.avgMaxHeight === null ? null : club.avgMaxHeight * 3.28084)}</td>
+                  <td className="px-5 py-4 text-right tabular-nums">{fmtNum(metersToFeet(club.avgMaxHeight))}</td>
                 </tr>
               ))}
             </tbody>

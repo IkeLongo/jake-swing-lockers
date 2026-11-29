@@ -191,6 +191,32 @@ test("finalization and re-finalization persist inclusion and approved height", a
   assert.deepEqual(h.metrics.map((metric) => String(metric.avgMaxHeight)), ["35.5", "25.75"]);
 });
 
+test("finalized normalized averages retain canonical units and manual values", async () => {
+  const h = harness();
+  const normalizedSummary = summary(20, {
+    avgClubSpeed: new Prisma.Decimal(100),
+    avgBallSpeed: new Prisma.Decimal(120),
+    avgSpinRate: new Prisma.Decimal(2500),
+    avgMaxHeight: new Prisma.Decimal("9.144"),
+    avgCarry: new Prisma.Decimal(220),
+    avgTotal: new Prisma.Decimal(250),
+    isManuallyEdited: true,
+  });
+
+  await persistPlan(
+    h.store(),
+    7,
+    flattenPlan(planComparisonGroups([normalizedSummary])),
+  );
+
+  assert.equal(String(h.metrics[0]!.clubSpeed), "100");
+  assert.equal(String(h.metrics[0]!.ballSpeed), "120");
+  assert.equal(h.metrics[0]!.spinRate, 2500);
+  assert.equal(String(h.metrics[0]!.avgMaxHeight), "9.144");
+  assert.equal(String(h.metrics[0]!.carryDistance), "220");
+  assert.equal(String(h.metrics[0]!.totalDistance), "250");
+});
+
 test("finalization persists usable snapshots independently for standalone demo clubs", async () => {
   const h = harness();
   const rows = flattenPlan(planComparisonGroups([summary(20), summary(30)]));

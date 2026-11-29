@@ -1,4 +1,5 @@
 import type { MeasuredShotV1 } from "./trackmanMeasurements";
+import { yardsToFeet, yardsToMeters } from "../golf/flight/units";
 
 export type NormalizedGolfShotMeasurements = MeasuredShotV1["measurements"];
 
@@ -6,11 +7,13 @@ export interface GolfShotMeasurements {
   contractVersion: number | null;
   sourceProvider: string | null;
   hasNormalizedMeasurements: boolean;
+  normalizationIssues: string[];
   clubType: string | null;
   tags: string[];
   lateralSignConvention: string | null;
   measurements: NormalizedGolfShotMeasurements;
-  // These retain legacy summary semantics and must not be treated as canonical units.
+  // Normalized rows use mph, yards, rpm, and meters for maxHeight. Raw-only
+  // legacy rows retain historical source units without conversion.
   summaryMetrics: {
     clubSpeed: number | null;
     ballSpeed: number | null;
@@ -184,6 +187,7 @@ function stringTags(value: unknown): string[] {
 
 export function readGolfShotMeasurements(rawData: unknown): GolfShotMeasurements {
   const raw = isObject(rawData) ? rawData : {};
+  const hasMeasuredShotPayload = Object.hasOwn(raw, "measuredShot");
   const measuredShot = readValidMeasuredShot(raw.measuredShot);
   const legacyTags = stringTags(raw.tags);
   const clubType =
@@ -200,20 +204,35 @@ export function readGolfShotMeasurements(rawData: unknown): GolfShotMeasurements
     total: legacyText(raw["Measurement.Total"]),
   };
 
-  const summaryMetrics = {
-    clubSpeed:
-      legacyNumber(raw["Measurement.ClubSpeed"]) ?? measuredShot?.measurements.clubSpeedMph ?? null,
-    ballSpeed:
-      legacyNumber(raw["Measurement.BallSpeed"]) ?? measuredShot?.measurements.ballSpeedMph ?? null,
-    spinRate:
-      legacyNumber(raw["Measurement.SpinRate"]) ?? measuredShot?.measurements.spinRateRpm ?? null,
-    maxHeight:
-      legacyNumber(raw["MaxHeight.Height"]) ?? measuredShot?.measurements.apexHeightYd ?? null,
-    carry:
-      legacyNumber(raw["Measurement.Carry"]) ?? measuredShot?.measurements.carryYd ?? null,
-    total:
-      legacyNumber(raw["Measurement.Total"]) ?? measuredShot?.measurements.totalYd ?? null,
-  };
+  const summaryMetrics = measuredShot
+    ? {
+        clubSpeed: measuredShot.measurements.clubSpeedMph,
+        ballSpeed: measuredShot.measurements.ballSpeedMph,
+        spinRate: measuredShot.measurements.spinRateRpm,
+        maxHeight:
+          measuredShot.measurements.apexHeightYd === null
+            ? null
+            : yardsToMeters(measuredShot.measurements.apexHeightYd),
+        carry: measuredShot.measurements.carryYd,
+        total: measuredShot.measurements.totalYd,
+      }
+    : hasMeasuredShotPayload
+      ? {
+          clubSpeed: null,
+          ballSpeed: null,
+          spinRate: null,
+          maxHeight: null,
+          carry: null,
+          total: null,
+        }
+      : {
+          clubSpeed: legacyNumber(raw["Measurement.ClubSpeed"]),
+          ballSpeed: legacyNumber(raw["Measurement.BallSpeed"]),
+          spinRate: legacyNumber(raw["Measurement.SpinRate"]),
+          maxHeight: legacyNumber(raw["MaxHeight.Height"]),
+          carry: legacyNumber(raw["Measurement.Carry"]),
+          total: legacyNumber(raw["Measurement.Total"]),
+        };
 
   const legacyTrackManRow = [
     "Club.Type",
@@ -229,6 +248,11 @@ export function readGolfShotMeasurements(rawData: unknown): GolfShotMeasurements
     contractVersion: measuredShot?.contractVersion ?? null,
     sourceProvider: measuredShot?.source.provider ?? (legacyTrackManRow ? "trackman" : null),
     hasNormalizedMeasurements: measuredShot !== null,
+    normalizationIssues: measuredShot
+      ? measuredShot.source.normalizationIssues
+      : hasMeasuredShotPayload
+        ? ["TrackMan measurement data could not be normalized."]
+        : [],
     clubType,
     tags,
     lateralSignConvention: measuredShot?.source.lateralSignConvention ?? null,
@@ -252,10 +276,33 @@ export function getShotReviewMeasurements(
 
 export function getShotReviewShotData(rawData: unknown) {
   const shot = readGolfShotMeasurements(rawData);
+  const normalizedReviewMetrics = shot.hasNormalizedMeasurements
+    ? {
+        clubSpeed: shot.measurements.clubSpeedMph,
+        ballSpeed: shot.measurements.ballSpeedMph,
+        spinRate: shot.measurements.spinRateRpm,
+        maxHeight: yardsToFeet(shot.measurements.apexHeightYd),
+        carry: shot.measurements.carryYd,
+        total: shot.measurements.totalYd,
+      }
+    : null;
+  const formatMetric = (value: number | null) =>
+    value === null ? null : String(value);
+
   return {
     clubType: shot.clubType,
     tags: shot.tags,
-    ...shot.legacyReviewMetrics,
+    ...(normalizedReviewMetrics
+      ? {
+          clubSpeed: formatMetric(normalizedReviewMetrics.clubSpeed),
+          ballSpeed: formatMetric(normalizedReviewMetrics.ballSpeed),
+          spinRate: formatMetric(normalizedReviewMetrics.spinRate),
+          maxHeight: formatMetric(normalizedReviewMetrics.maxHeight),
+          carry: formatMetric(normalizedReviewMetrics.carry),
+          total: formatMetric(normalizedReviewMetrics.total),
+        }
+      : shot.legacyReviewMetrics),
+    normalizationIssues: shot.normalizationIssues,
     measurementData: getShotReviewMeasurements(shot),
   };
 }

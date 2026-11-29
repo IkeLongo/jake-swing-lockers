@@ -42,6 +42,7 @@ interface ShotReviewShot {
   spinRate: string | null;
   carry: string | null;
   total: string | null;
+  normalizationIssues: string[];
   measurementData: ShotReviewMeasurements;
 }
 
@@ -336,7 +337,19 @@ export function ClubReviewGrid({
                 : "Could not load shots for this club.",
             );
           }
-          if (!("shots" in result) || !Array.isArray(result.shots)) {
+          if (
+            !("shots" in result) ||
+            !Array.isArray(result.shots) ||
+            !result.shots.every(
+              (shot) =>
+                shot !== null &&
+                typeof shot === "object" &&
+                Array.isArray(shot.normalizationIssues) &&
+                shot.normalizationIssues.every(
+                  (issue) => typeof issue === "string",
+                ),
+            )
+          ) {
             throw new Error("The shot response was incomplete. Please try again.");
           }
           setShotData((current) => ({ ...current, [summaryId]: result }));
@@ -1453,6 +1466,23 @@ function ExpandedClubDetail({
           </p>
         ) : shotData ? (
           <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
+            {shotData.shots.some((shot) => shot.normalizationIssues.length > 0) && (
+              <div
+                className="flex items-start gap-2 border-b border-border bg-accent/10 px-4 py-3 text-xs text-foreground"
+                role="alert"
+              >
+                <IconAlertTriangle
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-accent"
+                />
+                <p>
+                  <span className="font-semibold">Unit conversion warning.</span>{" "}
+                  Some measurements could not be normalized from the source
+                  units. Affected values are omitted from averages; confirm the
+                  export units before finalizing.
+                </p>
+              </div>
+            )}
             <table className="w-full min-w-[820px] border-collapse text-left">
               <caption className="sr-only">
                 Individual shots for {summary.clubName}

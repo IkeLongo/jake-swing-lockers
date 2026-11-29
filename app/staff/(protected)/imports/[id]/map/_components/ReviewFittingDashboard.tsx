@@ -6,6 +6,7 @@ import type { FittingVisualizationData } from "@/lib/imports/fittingVisualizatio
 import { ClubFlightVisualization } from "@/app/_components/visualizations/ClubFlightVisualization";
 import { DispersionChart } from "@/app/_components/visualizations/DispersionChart";
 import { GappingChart } from "@/app/_components/visualizations/GappingChart";
+import { metersToFeet } from "@/lib/golf/flight/units";
 import { buildGappingRows } from "./reviewFittingGapping";
 import { buildDispersionPoints } from "./reviewFittingDispersion";
 import type { SerializedClubSummary } from "./clubSummaryTypes";
@@ -436,9 +437,7 @@ function ClubResults({
           <tbody className="divide-y divide-border">
             {summaries.map((summary) => {
               const isIncluded = summary.includeInReport !== false;
-              const height = summary.avgMaxHeight
-                ? (summary.avgMaxHeight * 3.28084).toFixed(1)
-                : null;
+              const height = metersToFeet(summary.avgMaxHeight)?.toFixed(1) ?? null;
 
               return (
                 <tr

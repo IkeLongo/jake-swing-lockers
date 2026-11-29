@@ -49,7 +49,7 @@ function measuredShot(
       mappingVersion: 1,
       sourceUnits: {},
       lateralSignConvention: "unknown",
-      normalizationIssues: [],
+      normalizationIssues: [] as string[],
     },
     club,
     measurements: { ...EMPTY_MEASUREMENTS, ...measurements },
@@ -91,6 +91,14 @@ test("reader prefers supported measuredShot values over conflicting flat values"
   assert.equal(result.measurements.clubSpeedMph, 91);
   assert.equal(result.measurements.launchAngleDeg, 14);
   assert.equal(result.measurements.launchDirectionDeg, -3);
+  assert.deepEqual(result.summaryMetrics, {
+    clubSpeed: 91,
+    ballSpeed: 130,
+    spinRate: null,
+    maxHeight: null,
+    carry: null,
+    total: null,
+  });
   assert.equal(result.lateralSignConvention, "unknown");
 });
 
@@ -121,7 +129,7 @@ test("missing measuredShot is a valid legacy input", () => {
   assert.equal(result.summaryMetrics.carry, null);
 });
 
-test("unsupported contract versions safely fall back to flat keys", () => {
+test("unsupported contract versions do not silently fall back to source units", () => {
   const result = readGolfShotMeasurements({
     ...legacyRow(),
     measuredShot: { ...measuredShot({ carryYd: 250 }), contractVersion: 2 },
@@ -129,10 +137,13 @@ test("unsupported contract versions safely fall back to flat keys", () => {
 
   assert.equal(result.hasNormalizedMeasurements, false);
   assert.equal(result.measurements.carryYd, null);
-  assert.equal(result.summaryMetrics.carry, 150);
+  assert.equal(result.summaryMetrics.carry, null);
+  assert.deepEqual(result.normalizationIssues, [
+    "TrackMan measurement data could not be normalized.",
+  ]);
 });
 
-test("malformed measuredShot does not crash and falls back to flat keys", () => {
+test("malformed measuredShot does not crash or fall back to source units", () => {
   const result = readGolfShotMeasurements({
     ...legacyRow(),
     measuredShot: {
@@ -145,7 +156,10 @@ test("malformed measuredShot does not crash and falls back to flat keys", () => 
 
   assert.equal(result.hasNormalizedMeasurements, false);
   assert.equal(result.measurements.carryYd, null);
-  assert.equal(result.summaryMetrics.carry, 150);
+  assert.equal(result.summaryMetrics.carry, null);
+  assert.deepEqual(result.normalizationIssues, [
+    "TrackMan measurement data could not be normalized.",
+  ]);
 });
 
 test("valid contract null values stay null and preserve signed lateral values", () => {
@@ -181,12 +195,13 @@ test("shot-review serializer preserves legacy fields and exposes normalized payl
 
   assert.equal(response.clubType, "Driver");
   assert.deepEqual(response.tags, ["new"]);
-  assert.equal(response.clubSpeed, "80");
-  assert.equal(response.ballSpeed, "110");
-  assert.equal(response.spinRate, "2500");
-  assert.equal(response.maxHeight, "25");
-  assert.equal(response.carry, "150");
-  assert.equal(response.total, "160");
+  assert.equal(response.clubSpeed, "90");
+  assert.equal(response.ballSpeed, "125");
+  assert.equal(response.spinRate, null);
+  assert.equal(response.maxHeight, "30");
+  assert.equal(response.carry, null);
+  assert.equal(response.total, null);
+  assert.deepEqual(response.normalizationIssues, []);
   assert.deepEqual(response.measurementData, {
     contractVersion: 1,
     sourceProvider: "trackman",
@@ -207,10 +222,78 @@ test("legacy shot-review payload leaves richer fields unavailable", () => {
 
   assert.equal(response.clubSpeed, "80");
   assert.equal(response.maxHeight, "25");
+  assert.deepEqual(response.normalizationIssues, []);
   assert.equal(response.measurementData.hasNormalizedMeasurements, false);
   assert.equal(response.measurementData.measurements.launchAngleDeg, null);
   assert.equal(response.measurementData.measurements.carrySideYd, null);
   assert.equal(response.measurementData.measurements.totalSideYd, null);
+});
+
+test("normalized values drive review metrics and summary units", () => {
+  const response = getShotReviewShotData({
+    ...legacyRow(),
+    measuredShot: measuredShot({
+      clubSpeedMph: 100,
+      ballSpeedMph: 120,
+      spinRateRpm: 2500,
+      apexHeightYd: 10,
+      carryYd: 220,
+      totalYd: 250,
+    }),
+  });
+  const result = readGolfShotMeasurements({
+    ...legacyRow(),
+    measuredShot: measuredShot({
+      clubSpeedMph: 100,
+      ballSpeedMph: 120,
+      spinRateRpm: 2500,
+      apexHeightYd: 10,
+      carryYd: 220,
+      totalYd: 250,
+    }),
+  });
+
+  assert.equal(response.clubSpeed, "100");
+  assert.equal(response.ballSpeed, "120");
+  assert.equal(response.spinRate, "2500");
+  assert.equal(response.maxHeight, "30");
+  assert.equal(response.carry, "220");
+  assert.equal(response.total, "250");
+  assert.equal(result.summaryMetrics.maxHeight, 9.144);
+  assert.deepEqual(result.summaryMetrics, {
+    clubSpeed: 100,
+    ballSpeed: 120,
+    spinRate: 2500,
+    maxHeight: 9.144,
+    carry: 220,
+    total: 250,
+  });
+});
+
+test("normalization failures omit raw values and are exposed for staff warning", () => {
+  const invalidUnits = measuredShot({
+    clubSpeedMph: 100,
+    carryYd: null,
+  });
+  invalidUnits.source.normalizationIssues = [
+    "Measurement.Carry has missing, unsupported, or inconsistent unit metadata.",
+  ];
+  const result = readGolfShotMeasurements({
+    ...legacyRow(),
+    "Measurement.Carry": "200",
+    measuredShot: invalidUnits,
+  });
+  const review = getShotReviewShotData({
+    ...legacyRow(),
+    "Measurement.Carry": "200",
+    measuredShot: invalidUnits,
+  });
+
+  assert.equal(result.summaryMetrics.carry, null);
+  assert.equal(result.summaryMetrics.clubSpeed, 100);
+  assert.deepEqual(result.normalizationIssues, invalidUnits.source.normalizationIssues);
+  assert.equal(review.carry, null);
+  assert.deepEqual(review.normalizationIssues, invalidUnits.source.normalizationIssues);
 });
 
 test("aggregation keeps legacy summary values and groups using stable reader fields", () => {

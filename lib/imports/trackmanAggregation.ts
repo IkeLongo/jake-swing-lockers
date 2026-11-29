@@ -26,6 +26,7 @@ export interface ClubSummaryInput {
   avgClubSpeed: number | null;
   avgBallSpeed: number | null;
   avgSpinRate: number | null;
+  /** Normalized TrackMan input is meters; raw-only legacy input retains source units. */
   avgMaxHeight: number | null;
   avgCarry: number | null;
   avgTotal: number | null;
@@ -43,6 +44,7 @@ export interface TrackManSummaryMetrics {
   avgClubSpeed: number | null;
   avgBallSpeed: number | null;
   avgSpinRate: number | null;
+  /** Normalized TrackMan input is meters; raw-only legacy input retains source units. */
   avgMaxHeight: number | null;
   avgCarry: number | null;
   avgTotal: number | null;
