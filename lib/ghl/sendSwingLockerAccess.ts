@@ -9,7 +9,7 @@ import {
   upsertRiverCityContact,
   addRiverCityTags,
 } from "./providers/riverCityGhl";
-import { updateGolfDemoOpportunity, STAGE_SWING_LOCKER_SENT } from "./opportunities";
+import { synchronizeOpportunityTransition } from "./opportunityTransitionSync";
 
 // ── Result shape ──────────────────────────────────────────────────────────────
 
@@ -34,7 +34,8 @@ export interface SendSwingLockerAccessResult {
  *   - set DemoSession.accessInviteStatus = "pending"
  */
 export async function sendSwingLockerAccess(
-  demoSessionId: number
+  demoSessionId: number,
+  syncOpportunityStage = synchronizeOpportunityTransition
 ): Promise<SendSwingLockerAccessResult> {
   // ── 1. Load session + client ──────────────────────────────────────────────
   const session = await db.demoSession.findUnique({
@@ -117,15 +118,30 @@ export async function sendSwingLockerAccess(
       process.env.GHL_TAG_SWING_LOCKER_ACCESS_EMAIL ?? "golf-demo:locker-sent";
     await addTagsToContact(resolvedGhlContactId, [emailTag]);
 
-    // ── 4b. Move GHL opportunity to Swing Locker Sent stage ──────────────────
+    // ── 4b. Advance the linked opportunity without regressing its stage ──────
     if (session.ghlOpportunityId) {
       try {
-        await updateGolfDemoOpportunity(session.ghlOpportunityId, {
-          pipelineStageId: STAGE_SWING_LOCKER_SENT(),
+        const transition = await syncOpportunityStage({
+          demoSessionId,
+          opportunityId: session.ghlOpportunityId,
+          expectedContactId: resolvedGhlContactId,
+          event: { type: "swing-locker-access-sent" },
         });
+        if (
+          transition.status === "failed" ||
+          transition.status === "refused" ||
+          transition.status === "busy"
+        ) {
+          console.warn(
+            "[sendSwingLockerAccess] Opportunity stage synchronization did not complete:",
+            transition.status === "failed"
+              ? transition.error
+              : transition.reason
+          );
+        }
       } catch (stageErr) {
         console.warn(
-          "[sendSwingLockerAccess] Failed to move opportunity to Swing Locker Sent stage:",
+          "[sendSwingLockerAccess] Failed to synchronize opportunity stage:",
           stageErr
         );
       }

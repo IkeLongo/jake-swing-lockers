@@ -11,7 +11,8 @@ import {
   processCustomerContactSync,
 } from "./customerContactSyncProcessor";
 import { addTagsToContact } from "./tags";
-import { upsertGolfDemoOpportunity } from "./opportunities";
+import { createGolfDemoOpportunity } from "./opportunities";
+import { synchronizeExistingFittingOpportunity } from "./opportunityTransitionSync";
 import { claimFittingSync, releaseFittingSync } from "./fittingSyncClaim";
 import { FITTING_RECONCILIATION_MESSAGE, hasUnresolvedCustomerCreation } from "./syncErrorMarker";
 import { createPrismaStagedSyncDeps } from "./syncStagedFittingStore";
@@ -197,13 +198,29 @@ async function syncGolfDemoClaimed(
     uncertain = true;
     let ghlOpportunityId: string;
     try {
-      ghlOpportunityId = await upsertGolfDemoOpportunity(
-      {
-        name: golfDemoOpportunityName(client),
-        contactId: resolvedGhlContactId,
-      },
-      session.ghlOpportunityId
-      );
+      const opportunityName = golfDemoOpportunityName(client);
+      if (session.ghlOpportunityId) {
+        const transition = await synchronizeExistingFittingOpportunity({
+          demoSessionId,
+          opportunityId: session.ghlOpportunityId,
+          expectedContactId: resolvedGhlContactId,
+          name: opportunityName,
+        });
+        if (transition.status === "failed") {
+          uncertain = transition.requiresReconciliation;
+          throw new Error(transition.error);
+        }
+        if (transition.status === "refused" || transition.status === "busy") {
+          uncertain = false;
+          throw new Error(transition.reason);
+        }
+        ghlOpportunityId = session.ghlOpportunityId;
+      } else {
+        ghlOpportunityId = await createGolfDemoOpportunity({
+          name: opportunityName,
+          contactId: resolvedGhlContactId,
+        });
+      }
     } catch (error) {
       if (isDefiniteGhlNoMutation(error)) uncertain = false;
       throw error;

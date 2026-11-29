@@ -1,4 +1,6 @@
 import { ghlFetch, GhlConfigurationError } from "./client";
+import { resolveOpportunityTransition } from "@/lib/pipeline/opportunity-transition";
+import { getConfiguredOpportunityStageIds } from "@/lib/pipeline/stages";
 
 const LOCATION_ID = () => {
   const id = process.env.GHL_SWINGLOCKER_LOCATION_ID;
@@ -207,6 +209,37 @@ export async function getOpportunityById(
   }
 }
 
+export async function getOpportunityByIdStrict(
+  opportunityId: string,
+  signal?: AbortSignal,
+): Promise<GhlOpportunity> {
+  const res = await ghlFetch<{ opportunity?: GhlOpportunity | null }>(
+    `/opportunities/${encodeURIComponent(opportunityId)}`,
+    { signal },
+  );
+  const opportunity = res.opportunity;
+  if (
+    !opportunity ||
+    typeof opportunity.id !== "string" ||
+    typeof opportunity.name !== "string" ||
+    typeof opportunity.pipelineId !== "string" ||
+    typeof opportunity.pipelineStageId !== "string" ||
+    typeof opportunity.contactId !== "string" ||
+    typeof opportunity.locationId !== "string" ||
+    typeof opportunity.status !== "string"
+  ) {
+    throw new Error("GHL returned an incomplete opportunity record.");
+  }
+  return opportunity;
+}
+
+export function getSwingLockerOpportunityConfiguration(): {
+  locationId: string;
+  pipelineId: string;
+} {
+  return { locationId: LOCATION_ID(), pipelineId: PIPELINE_ID() };
+}
+
 // ── Create / Update ───────────────────────────────────────────────────────────
 
 export interface OpportunityInput {
@@ -219,16 +252,29 @@ export async function createGolfDemoOpportunity(
   input: OpportunityInput,
   signal?: AbortSignal,
 ): Promise<string> {
+  const decision = resolveOpportunityTransition({
+    current: null,
+    event: { type: "new-opportunity-created" },
+    stageIds: getConfiguredOpportunityStageIds(),
+  });
+  if (decision.type !== "transition") {
+    throw new GhlConfigurationError(
+      decision.type === "refusal"
+        ? decision.reason
+        : "New opportunity creation did not resolve to an initial stage."
+    );
+  }
+
   const res = await ghlFetch<OpportunityCreateResponse>("/opportunities/", {
     method: "POST",
     signal,
     body: JSON.stringify({
       pipelineId: PIPELINE_ID(),
       locationId: LOCATION_ID(),
-      pipelineStageId: STAGE_DEMO_SUBMITTED(),
+      pipelineStageId: decision.target.pipelineStageId,
       contactId: input.contactId,
       name: input.name,
-      status: "open",
+      status: decision.target.status,
       ...(input.monetaryValue !== undefined
         ? { monetaryValue: input.monetaryValue }
         : {}),
@@ -239,10 +285,13 @@ export async function createGolfDemoOpportunity(
 
 export async function updateGolfDemoOpportunity(
   opportunityId: string,
-  updates: Partial<OpportunityInput> & { pipelineStageId?: string },
+  updates: Partial<OpportunityInput> & {
+    pipelineStageId?: string;
+    status?: string;
+  },
   signal?: AbortSignal,
 ): Promise<void> {
-  await ghlFetch<unknown>(`/opportunities/${opportunityId}`, {
+  await ghlFetch<unknown>(`/opportunities/${encodeURIComponent(opportunityId)}`, {
     method: "PUT",
     signal,
     body: JSON.stringify({
@@ -250,40 +299,10 @@ export async function updateGolfDemoOpportunity(
       ...(updates.pipelineStageId !== undefined
         ? { pipelineStageId: updates.pipelineStageId }
         : {}),
+      ...(updates.status !== undefined ? { status: updates.status } : {}),
       ...(updates.monetaryValue !== undefined
         ? { monetaryValue: updates.monetaryValue }
         : {}),
     }),
   });
-}
-
-/**
- * Create or update an opportunity for a demo session.
- * If an explicit existingOpportunityId is provided (associated with this DemoSession),
- * update that opportunity; otherwise create a new opportunity for this distinct sales pursuit.
- */
-export async function upsertGolfDemoOpportunity(
-  input: Omit<OpportunityInput, "monetaryValue">,
-  existingOpportunityId?: string | null
-): Promise<string> {
-  if (existingOpportunityId) {
-    await updateGolfDemoOpportunity(existingOpportunityId, {
-      name: input.name,
-      pipelineStageId: STAGE_DEMO_SUBMITTED(),
-    });
-    return existingOpportunityId;
-  }
-
-  // Commenting this section out.
-
-  // const existing = await findOpenOpportunityForContact(input.contactId);
-  // if (existing) {
-  //   await updateGolfDemoOpportunity(existing.id, {
-  //     name: input.name,
-  //     pipelineStageId: STAGE_DEMO_SUBMITTED(),
-  //   });
-  //   return existing.id;
-  // }
-
-  return createGolfDemoOpportunity(input);
 }

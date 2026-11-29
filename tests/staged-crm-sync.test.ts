@@ -21,7 +21,7 @@ import {
   golfDemoOpportunityName,
   type SyncSessionInfo,
 } from "../lib/ghl/golfDemoSyncContent";
-import { upsertGolfDemoOpportunity } from "../lib/ghl/opportunities";
+import { createGolfDemoOpportunity } from "../lib/ghl/opportunities";
 
 // Field IDs are env-driven; configure one so the custom-field step runs.
 process.env.GHL_SWINGLOCKER_CF_SWING_LOCKER_URL = "cf-url";
@@ -794,13 +794,17 @@ test("shared builders reproduce the legacy summary/field output", () => {
   assert.equal(golfDemoOpportunityName({ firstName: null, lastName: null }), "- Golf Demo");
 });
 
-test("legacy upsertGolfDemoOpportunity still updates an existing ID and creates otherwise", async () => {
-  Object.assign(process.env, {
+test("new opportunities use the centralized initial stage and open status", async () => {
+  const env = {
     GHL_SWINGLOCKER_PRIVATE_TOKEN: "t",
     GHL_SWINGLOCKER_LOCATION_ID: "loc",
     GHL_SWINGLOCKER_PIPELINE_ID: "pipe",
     GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID: "stage",
-  });
+  };
+  const originalEnv = new Map(
+    Object.keys(env).map((key) => [key, process.env[key]] as const),
+  );
+  Object.assign(process.env, env);
   const original = globalThis.fetch;
   const requests: { url: string; method: string; body: Record<string, unknown> }[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -808,16 +812,24 @@ test("legacy upsertGolfDemoOpportunity still updates an existing ID and creates 
     return new Response(JSON.stringify({ opportunity: { id: "new-1" } }), { status: 200 });
   }) as typeof fetch;
   try {
-    const id = await upsertGolfDemoOpportunity({ name: "N", contactId: "c" }, "opp-1");
-    assert.equal(id, "opp-1");
-    assert.equal(requests[0]!.method, "PUT");
-    assert.deepEqual(requests[0]!.body, { name: "N", pipelineStageId: "stage" });
-
-    const created = await upsertGolfDemoOpportunity({ name: "N", contactId: "c" }, null);
+    const created = await createGolfDemoOpportunity({ name: "N", contactId: "c" });
     assert.equal(created, "new-1");
-    assert.equal(requests[1]!.method, "POST");
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]!.method, "POST");
+    assert.deepEqual(requests[0]!.body, {
+      pipelineId: "pipe",
+      locationId: "loc",
+      pipelineStageId: "stage",
+      contactId: "c",
+      name: "N",
+      status: "open",
+    });
   } finally {
     globalThis.fetch = original;
+    for (const [key, value] of originalEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 
