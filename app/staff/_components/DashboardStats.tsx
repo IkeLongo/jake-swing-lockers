@@ -6,6 +6,7 @@ import {
   IconShoppingCart,
   IconLockOpen,
 } from "@tabler/icons-react";
+import type { LockerEngagementStats } from "@/lib/locker-engagement";
 
 export interface DashboardStatsProps {
   activeOpportunities: number | null;
@@ -14,6 +15,7 @@ export interface DashboardStatsProps {
   openPurchaseRequests: number;
   newPurchaseRequests: number;
   inProgressPurchaseRequests: number;
+  lockerEngagement: LockerEngagementStats;
 }
 
 export default function DashboardStats({
@@ -23,6 +25,7 @@ export default function DashboardStats({
   openPurchaseRequests,
   newPurchaseRequests,
   inProgressPurchaseRequests,
+  lockerEngagement,
 }: DashboardStatsProps) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -52,9 +55,14 @@ export default function DashboardStats({
 
       <StatCard
         label="Locker Open Rate"
-        value="—"
-        description="Locker views are not tracked yet"
+        value={
+          lockerEngagement.openRatePercent === null
+            ? "—"
+            : `${lockerEngagement.openRatePercent}%`
+        }
+        description="Last 30 Days"
         icon={<IconLockOpen className="h-5 w-5" />}
+        href="/staff/imports?engagement=unopened"
       />
     </div>
   );

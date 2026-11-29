@@ -15,6 +15,9 @@ import {
 import FittingReviewItemsTable from "./_components/FittingReviewItemsTable";
 import DeleteBatchButton from "./_components/DeleteBatchButton";
 import OpportunityDrawerWrapper from "./_components/OpportunityDrawerWrapper";
+import LockerEngagementTable from "./_components/LockerEngagementTable";
+import { parseLockerEngagementFilter } from "@/lib/locker-engagement";
+import { getLockerEngagementData } from "@/lib/queries/locker-engagement";
 
 export const metadata: Metadata = {
   title: "Fitting History — Jake Swing Lockers Staff",
@@ -35,9 +38,14 @@ export default async function StaffImportsPage({
   searchParams: Promise<{
     filter?: string | string[];
     opportunity?: string | string[];
+    engagement?: string | string[];
   }>;
 }) {
-  const { filter, opportunity: opportunityFilterParam } = await searchParams;
+  const {
+    filter,
+    opportunity: opportunityFilterParam,
+    engagement: engagementParam,
+  } = await searchParams;
   if (isNeedsReviewFilter(filter)) {
     const { sessions, unlinkedImports } = await getNeedsReviewItems();
     const reviewItemCount = sessions.length + unlinkedImports.length;
@@ -79,6 +87,44 @@ export default async function StaffImportsPage({
             unlinkedImports={unlinkedImports}
           />
         )}
+      </>
+    );
+  }
+
+  const engagementFilter = parseLockerEngagementFilter(engagementParam);
+  if (engagementFilter) {
+    const engagementData = await getLockerEngagementData();
+
+    return (
+      <>
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <Link
+              href="/staff/dashboard"
+              className="mb-6 underline inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground font-body transition-colors"
+            >
+              ← Back to Dashboard
+            </Link>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground font-heading">
+              Locker Engagement
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground font-body">
+              First successful access sends from the last 30 days of reliable
+              view tracking. All opportunity classifications are included.
+            </p>
+          </div>
+          <Link
+            href="/staff/imports"
+            className="shrink-0 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground shadow-xs hover:bg-muted transition-colors font-body"
+          >
+            All Fitting History
+          </Link>
+        </div>
+        <LockerEngagementTable
+          items={engagementData.items}
+          filter={engagementFilter}
+          now={engagementData.now}
+        />
       </>
     );
   }

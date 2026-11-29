@@ -13,6 +13,7 @@ import {
   listNewPurchaseRequestAttentionSummaries,
 } from "@/lib/queries/purchase-requests";
 import { getNeedsReviewCount } from "@/lib/queries/fitting-review";
+import { getLockerEngagementData } from "@/lib/queries/locker-engagement";
 
 export const metadata: Metadata = {
   title: "Dashboard — Jake Swing Lockers Staff",
@@ -53,11 +54,13 @@ export default async function StaffDashboardPage() {
     purchaseRequestStats,
     newPurchaseRequests,
     needsReviewCount,
+    lockerEngagement,
   ] = await Promise.all([
     getPipelineCustomers(),
     getPurchaseRequestDashboardStats(),
     listNewPurchaseRequestAttentionSummaries(),
     getNeedsReviewCount(),
+    getLockerEngagementData(),
   ]);
   const pipelineCustomers = pipelineResult.customers;
   const attentionItems = buildDashboardAttentionItems(
@@ -82,6 +85,7 @@ export default async function StaffDashboardPage() {
         openPurchaseRequests={purchaseRequestStats.openRequestCount}
         newPurchaseRequests={purchaseRequestStats.newRequestCount}
         inProgressPurchaseRequests={purchaseRequestStats.inProgressCount}
+        lockerEngagement={lockerEngagement.stats}
       />
 
       <NeedsAttention items={attentionItems} />
