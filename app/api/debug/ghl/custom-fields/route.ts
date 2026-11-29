@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Attempt to fetch folders (best-effort, not all GHL plans expose this)
-  let folderMap: Map<string, string> = new Map();
+  const folderMap: Map<string, string> = new Map();
   try {
     const folderData = await ghlFetch<GhlCustomFieldFoldersResponse>(
       `/locations/${encodeURIComponent(locationId)}/customFieldFolders`

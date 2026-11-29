@@ -1,11 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import {
+  useForm,
+  useFieldArray,
+  Controller,
+  type FieldPath,
+  type Resolver,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createDemoSession } from "@/app/actions/demo";
 import { demoFormSchema } from "@/lib/validations/demo";
-import type { ActionResult } from "@/lib/validations/demo";
+import type {
+  ActionResult,
+  DemoFormValues,
+} from "@/lib/validations/demo";
 
 function formatPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(0, 10);
@@ -302,9 +311,9 @@ function DemoClubCard({
 
   // Shorthand register helpers — both panels stay in the DOM (CSS hidden)
   const dr = (sub: keyof ClubTabFields) =>
-    register(`demoClubs.${index}.demo.${sub}` as any);
+    register(`demoClubs.${index}.demo.${sub}` as FieldPath<FormFields>);
   const cr = (sub: keyof ClubTabFields) =>
-    register(`demoClubs.${index}.current.${sub}` as any);
+    register(`demoClubs.${index}.current.${sub}` as FieldPath<FormFields>);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
@@ -345,7 +354,9 @@ function DemoClubCard({
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
-              {...register(`demoClubs.${index}.isRecommended` as any)}
+              {...register(
+                `demoClubs.${index}.isRecommended` as FieldPath<FormFields>
+              )}
               type="checkbox"
               disabled={isPending}
               className="h-4 w-4 rounded border-slate-300 accent-emerald-600 focus:ring-emerald-500 cursor-pointer"
@@ -386,8 +397,13 @@ export function DemoForm() {
     reset,
     control,
     formState: { errors },
-  } = useForm<FormFields>({
-    resolver: zodResolver(demoFormSchema) as any,
+  } = useForm<FormFields, unknown, DemoFormValues>({
+    // Schema preprocessors widen input fields to unknown; controls hold strings.
+    resolver: zodResolver(demoFormSchema) as Resolver<
+      FormFields,
+      unknown,
+      DemoFormValues
+    >,
     defaultValues: {
       demoDate: today(),
       demoClubs: [emptyDemoClub()],

@@ -72,7 +72,6 @@ test("classification logic: prevent duplicates across sections", () => {
 
 test("classification logic: Continue URL routing for in-progress batches", () => {
   // For non-TrackMan imports, route to generic review page
-  const nonTrackManParserMode = "generic";
   const nonTrackManBaseRoute = `/staff/imports/42`;
   
   assert.strictEqual(
@@ -83,7 +82,6 @@ test("classification logic: Continue URL routing for in-progress batches", () =>
   
   // For TrackMan imports, route to map page (club review)
   // The map page will handle redirects to customer/opportunity if needed
-  const trackManParserMode = "trackman-result";
   const trackManRoute = `/staff/imports/42/map`;
   
   assert.strictEqual(
