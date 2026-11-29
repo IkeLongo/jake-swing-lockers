@@ -10,13 +10,7 @@ import {
 const headers = { "Cache-Control": "no-store" };
 
 async function authorize(req: NextRequest) {
-  const session = getStaffSessionFromRequest(req);
-  if (!session) return null;
-  const staff = await db.staffUser.findUnique({
-    where: { id: session.staffUserId },
-    select: { isActive: true },
-  });
-  return staff?.isActive ? session : null;
+  return getStaffSessionFromRequest(req);
 }
 
 function batchId(id: string): number | null {

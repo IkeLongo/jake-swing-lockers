@@ -44,6 +44,11 @@ test("staff eligibility requires inclusion and customer requests reject ineligib
   };
   const prisma = {
       ...tx,
+      staffUser: {
+        async findUnique() {
+          return { id: 1, role: "sales_rep", isActive: true };
+        },
+      },
       demoClubTest: {
         async findMany({ where }: { where: { availableForPurchase: boolean; demoSessionId: number } }) {
           assert.equal(where.availableForPurchase, true);

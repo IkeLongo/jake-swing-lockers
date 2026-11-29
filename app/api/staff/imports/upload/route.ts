@@ -14,7 +14,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // ── Auth check ─────────────────────────────────────────────────────────────
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json(
       { success: false, message: "Unauthorized." },

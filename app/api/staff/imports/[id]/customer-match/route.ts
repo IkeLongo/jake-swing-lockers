@@ -19,7 +19,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   // ── Auth ────────────────────────────────────────────────────────────────────
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

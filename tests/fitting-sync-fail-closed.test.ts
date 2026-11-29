@@ -75,6 +75,11 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   } = null;
   const fake = {
     async $transaction<T>(fn: (tx: object) => Promise<T>): Promise<T> { return fn(this); },
+    staffUser: {
+      async findUnique() {
+        return { id: 1, role: "sales_rep", isActive: true };
+      },
+    },
     async $queryRaw(strings: TemplateStringsArray) {
       if (strings.join("?").includes("FROM GolfClientSyncState")) return workerState ? [workerState] : [];
       if (strings.join("?").includes("SELECT id, ghlSyncState")) {
@@ -139,7 +144,16 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     }
     if (url.pathname === "/contacts/contact" && method === "PUT") return Response.json({ contact });
     if (url.pathname === "/opportunities/opp" && method === "GET") {
-      return Response.json({ opportunity: { id: "opp", contactId: "contact", locationId: "location", pipelineId: "pipeline", status: "open" } });
+      return Response.json({
+        opportunity: {
+          id: "opp",
+          contactId: "contact",
+          locationId: "location",
+          pipelineId: "pipeline",
+          pipelineStageId: "stage",
+          status: "open",
+        },
+      });
     }
     if (url.pathname === "/opportunities/" && method === "POST") {
       if (mode === "opportunity-timeout") throw new Error("response timed out");

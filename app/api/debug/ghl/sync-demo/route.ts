@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncGolfDemoToGHL } from "@/lib/ghl/syncGolfDemo";
 
 export async function POST(req: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   // ── Auth guard ────────────────────────────────────────────────────────────
   const secret = req.nextUrl.searchParams.get("secret");
   const expected = process.env.DEBUG_SETUP_SECRET;

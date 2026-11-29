@@ -107,6 +107,11 @@ test("opportunity API returns independent local values even when GHL is unavaila
     configurable: true,
     writable: true,
     value: {
+      staffUser: {
+        async findUnique() {
+          return { id: 1, role: "sales_rep", isActive: true };
+        },
+      },
       demoSession: {
         async findMany(query: { where: { ghlOpportunityId: string }; take?: number; select: { importBatches: { take: number; orderBy: { createdAt: string }; select: { clubSummaries: { select: { includeInReport: boolean; estimatedPrice: boolean } } } } } }) {
           assert.deepEqual(query.where, { ghlOpportunityId: "opp-test" });

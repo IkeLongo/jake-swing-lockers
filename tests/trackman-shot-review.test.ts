@@ -340,7 +340,16 @@ test("finalized TrackMan shot edits mark the session dirty and recalculate inclu
   Object.defineProperty(globalThis, "prisma", {
     configurable: true,
     writable: true,
-    value: { async $transaction(fn: (client: typeof tx) => Promise<unknown>) { return fn(tx); } },
+    value: {
+      staffUser: {
+        async findUnique() {
+          return { id: 1, role: "sales_rep", isActive: true };
+        },
+      },
+      async $transaction(fn: (client: typeof tx) => Promise<unknown>) {
+        return fn(tx);
+      },
+    },
   });
   const { PATCH } = await import("@/app/api/staff/imports/[id]/club-summaries/[summaryId]/shots/[rowId]/route");
   const token = signStaffSessionToken({ staffUserId: 1, expiresAt: Date.now() + 60_000 });

@@ -1,33 +1,27 @@
 import { cookies } from "next/headers";
-import { db } from "@/lib/db";
+import { redirect } from "next/navigation";
 import StaffSidebar from "@/app/staff/_components/navigation/StaffSidebar";
+import { getActiveStaffSessionFromToken } from "@/lib/auth/requireStaffSession";
+import { STAFF_SESSION_COOKIE } from "@/lib/auth/session";
 
 export default async function StaffProtectedLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // ── Load admin status for optional badge and admin nav items ────────────────
-  let isAdmin = false;
-  try {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get("staff_session")?.value;
+  const sessionCookie = (await cookies()).get(STAFF_SESSION_COOKIE)?.value;
+  if (!sessionCookie) redirect("/staff/login");
 
-    if (sessionCookie) {
-      const { verifyStaffSessionToken } = await import("@/lib/auth/session");
-      const sessionResult = verifyStaffSessionToken(sessionCookie);
-
-      if (sessionResult.valid) {
-        const staff = await db.staffUser.findUnique({
-          where: { id: sessionResult.payload.staffUserId },
-          select: { role: true },
-        });
-        isAdmin = staff?.role === "admin";
-      }
-    }
-  } catch {
-    // Silently fail — badge just won't show
+  const session = await getActiveStaffSessionFromToken(sessionCookie);
+  if (!session.valid) {
+    redirect(
+      session.reason === "inactive"
+        ? "/staff/login?inactive=1"
+        : "/staff/login",
+    );
   }
 
-  return <StaffSidebar isAdmin={isAdmin}>{children}</StaffSidebar>;
+  return (
+    <StaffSidebar isAdmin={session.role === "admin"}>{children}</StaffSidebar>
+  );
 }

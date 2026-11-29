@@ -8,7 +8,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   // 1. Staff auth
-  const staff = getStaffSessionFromRequest(req);
+  const staff = await getStaffSessionFromRequest(req);
   if (!staff) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

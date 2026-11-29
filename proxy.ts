@@ -46,7 +46,10 @@ export const proxy: NextProxy = (request) => {
   // ── /staff/login ──────────────────────────────────────────────────────────
   // Authenticated users visiting the login page are bounced to the dashboard.
   if (pathname === LOGIN_PATH) {
-    if (hasValidSession(request)) {
+    if (
+      hasValidSession(request) &&
+      request.nextUrl.searchParams.get("inactive") !== "1"
+    ) {
       return NextResponse.redirect(new URL(DASHBOARD_PATH, request.url));
     }
     return NextResponse.next();

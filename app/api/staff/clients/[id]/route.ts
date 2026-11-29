@@ -16,7 +16,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
@@ -104,7 +104,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

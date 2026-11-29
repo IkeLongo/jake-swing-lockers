@@ -42,6 +42,13 @@ const STAGE_TARGETS = [
 ];
 
 export async function GET(req: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { success: false, error: "Not found" },
+      { status: 404 },
+    );
+  }
+
   const deny = checkSecret(req);
   if (deny) return deny;
 

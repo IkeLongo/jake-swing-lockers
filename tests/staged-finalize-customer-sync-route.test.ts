@@ -21,7 +21,11 @@ test("finalization reports a post-commit customer sync failure without losing th
   Object.defineProperty(globalThis, "prisma", {
     configurable: true, writable: true,
     value: {
-      staffUser: { async findUnique() { return { name: "Staff" }; } },
+      staffUser: {
+        async findUnique() {
+          return { id: 1, name: "Staff", role: "sales_rep", isActive: true };
+        },
+      },
       importBatch: {
         async findUnique() {
           return {

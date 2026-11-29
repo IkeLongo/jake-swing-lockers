@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
-import { db } from "@/lib/db";
 import { StaffRole } from "@/app/generated/prisma/client";
-import { getStaffSessionFromRequest } from "./requireStaffSession";
+import { getActiveStaffSessionFromRequest } from "./requireStaffSession";
 
 /**
  * Typed result for admin staff session verification.
@@ -13,10 +12,9 @@ export type RequireAdminStaffSessionResult =
 
 /**
  * Verify that the request has a valid staff session and the user has admin role.
- * Loads the full staff user from DB to check role and isActive status.
+ * Confirms the staff account is active and checks its role.
  *
  * Returns a typed result; caller is responsible for appropriate HTTP response.
- * Never throws.
  *
  * Usage in API route:
  *   const auth = await requireAdminStaffSession(req);
@@ -29,31 +27,13 @@ export type RequireAdminStaffSessionResult =
 export async function requireAdminStaffSession(
   req: NextRequest,
 ): Promise<RequireAdminStaffSessionResult> {
-  // ── 1. Check session token ─────────────────────────────────────────────────
-  const session = getStaffSessionFromRequest(req);
-  if (!session) {
-    return { valid: false, reason: "no_session" };
-  }
+  const session = await getActiveStaffSessionFromRequest(req);
+  if (!session.valid) return session;
 
-  // ── 2. Load staff user from DB ─────────────────────────────────────────────
-  const staff = await db.staffUser.findUnique({
-    where: { id: session.staffUserId },
-    select: {
-      id: true,
-      role: true,
-      isActive: true,
-    },
-  });
-
-  // ── 3. Check isActive ──────────────────────────────────────────────────────
-  if (!staff?.isActive) {
-    return { valid: false, reason: "inactive" };
-  }
-
-  // ── 4. Check role is admin ─────────────────────────────────────────────────
-  if (staff.role !== StaffRole.admin) {
+  // ── Check role is admin ────────────────────────────────────────────────────
+  if (session.role !== StaffRole.admin) {
     return { valid: false, reason: "not_admin" };
   }
 
-  return { valid: true, staffUserId: staff.id };
+  return { valid: true, staffUserId: session.staffUserId };
 }

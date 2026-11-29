@@ -12,7 +12,13 @@ import {
 } from "@/lib/imports/finalizationPlan";
 import { createPrismaFinalizeStore } from "@/lib/imports/finalizationStore";
 
-const routeDb = {};
+const routeDb = {
+  staffUser: {
+    async findUnique() {
+      return { id: 1, role: "sales_rep", isActive: true };
+    },
+  },
+};
 
 function summary(id: number, overrides: Partial<ImportClubSummary> = {}): ImportClubSummary {
   return {

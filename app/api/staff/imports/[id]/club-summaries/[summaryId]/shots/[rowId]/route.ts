@@ -18,7 +18,7 @@ export async function PATCH(
     params,
   }: { params: Promise<{ id: string; summaryId: string; rowId: string }> },
 ): Promise<NextResponse> {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

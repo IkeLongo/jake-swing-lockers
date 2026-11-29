@@ -12,7 +12,7 @@ export const maxDuration = 60;
 // Supports optional ?q= search across firstName, lastName, email, phone.
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
@@ -72,7 +72,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 // Deduplication: rejects if a client with the same email or phone already exists.
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

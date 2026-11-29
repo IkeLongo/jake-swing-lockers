@@ -27,7 +27,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   // ── Authentication ──────────────────────────────────────────────────────
-  const staffSession = getStaffSessionFromRequest(request);
+  const staffSession = await getStaffSessionFromRequest(request);
   if (!staffSession) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }

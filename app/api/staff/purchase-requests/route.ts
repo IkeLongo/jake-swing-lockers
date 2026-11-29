@@ -3,7 +3,7 @@ import { getStaffSessionFromRequest } from "@/lib/auth/requireStaffSession";
 import { listAllPurchaseRequests } from "@/lib/queries/purchase-requests";
 
 export async function GET(req: NextRequest) {
-  const session = getStaffSessionFromRequest(req);
+  const session = await getStaffSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

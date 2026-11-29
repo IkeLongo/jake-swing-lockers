@@ -215,6 +215,11 @@ test("assignment rejects invalid or inactive target staff and inactive actors", 
 test("general PATCH still blocks edits to finalized sessions", async () => {
   let updates = 0;
   installPrisma({
+    staffUser: {
+      async findUnique() {
+        return { id: 1, role: "sales_rep", isActive: true };
+      },
+    },
     demoSession: {
       async findUnique() {
         return { id: 7, status: "finalized", clientId: 2 };
