@@ -440,9 +440,7 @@ model ImportClubSummary {
 // Status lifecycle:
 //   new_request → reviewing → quote_sent → purchased | fulfilled | closed_lost
 //
-// GHL integration fields are present but unused in V1.
-// Future: sync ghlOpportunityId to a "Purchase Interest" pipeline stage,
-//         tag contact golf-demo:purchase-intent, notify assigned sales rep.
+// GHL sync fields track opportunity transition and value synchronization state.
 
 model PurchaseRequest {
   id            Int     @id @default(autoincrement())

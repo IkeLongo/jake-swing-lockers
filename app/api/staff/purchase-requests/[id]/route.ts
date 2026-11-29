@@ -2,11 +2,9 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getStaffSessionFromRequest } from "@/lib/auth/requireStaffSession";
 import { db } from "@/lib/db";
 import {
-  getOpportunityById,
-  STAGE_CLOSED_NO_PURCHASE,
-  STAGE_PURCHASED,
-  updateGolfDemoOpportunity,
-} from "@/lib/ghl/opportunities";
+  syncSubmittedPurchaseRequestOpportunity,
+  syncUpdatedPurchaseRequestOpportunity,
+} from "@/lib/ghl/purchaseRequestOpportunitySync";
 import { getPurchaseRequestEditSideEffectWarnings } from "@/lib/purchase-request-workflow";
 import {
   replacePurchaseRequestItems,
@@ -41,70 +39,114 @@ async function syncOpportunityValue(id: number, opportunityId: string | null): P
   }
 }
 
-async function syncFinalStatusToGhl(id: number, canonicalStatus: "purchased" | "closed_lost") {
+async function syncPurchaseRequestOpportunityStage(id: number): Promise<string[]> {
+  const warnings: string[] = [];
   try {
     const request = await db.purchaseRequest.findUnique({
       where: { id },
       select: {
         id: true,
-        demoSession: { select: { ghlOpportunityId: true } },
+        status: true,
+        demoSessionId: true,
+        golfClientId: true,
+        ghlSyncStatus: true,
+        demoSession: {
+          select: {
+            ghlOpportunityId: true,
+            client: { select: { ghlContactId: true } },
+          },
+        },
       },
     });
 
     const opportunityId = request?.demoSession.ghlOpportunityId;
-    if (!opportunityId) {
-      await db.purchaseRequest.update({
-        where: { id },
-        data: {
-          ghlSyncStatus: "failed",
-          ghlSyncError: "Missing linked DemoSession.ghlOpportunityId for final status sync",
-        },
+    const expectedContactId = request?.demoSession.client.ghlContactId;
+    if (!request || !opportunityId || !expectedContactId) {
+      throw new Error(
+        "Missing purchase request, customer contact, or linked DemoSession GHL opportunity for stage synchronization."
+      );
+    }
+
+    if (request.ghlSyncStatus === "failed") {
+      const retry = await syncSubmittedPurchaseRequestOpportunity({
+        demoSessionId: request.demoSessionId,
+        purchaseRequestId: request.id,
+        expectedGolfClientId: request.golfClientId,
+        expectedContactId,
+        opportunityId,
       });
-      return;
+      if (
+        retry.status === "failed" ||
+        retry.status === "refused" ||
+        retry.status === "busy"
+      ) {
+        throw new Error(
+          retry.status === "failed" ? retry.error : retry.reason
+        );
+      }
     }
 
-    const purchasedStageId = STAGE_PURCHASED();
-    const closedNoPurchaseStageId = STAGE_CLOSED_NO_PURCHASE();
-    const targetStageId =
-      canonicalStatus === "purchased" ? purchasedStageId : closedNoPurchaseStageId;
-
-    const opportunity = await getOpportunityById(opportunityId);
-    if (!opportunity) {
-      throw new Error(`GHL opportunity not found for ID ${opportunityId}`);
+    const transition = await syncUpdatedPurchaseRequestOpportunity({
+      demoSessionId: request.demoSessionId,
+      purchaseRequestId: request.id,
+      expectedGolfClientId: request.golfClientId,
+      expectedContactId,
+      opportunityId,
+    });
+    if (
+      transition.status === "failed" ||
+      transition.status === "refused" ||
+      transition.status === "busy"
+    ) {
+      throw new Error(
+        transition.status === "failed"
+          ? transition.error
+          : transition.reason
+      );
     }
 
-    // Staff actions are authoritative for final outcome corrections.
-    // Allow movement between purchased ↔ closed_lost to correct mistakes.
-    // Skip only if already in the exact target stage (idempotent no-op).
-    const isAlreadyTarget = opportunity.pipelineStageId === targetStageId;
-
-    if (!isAlreadyTarget) {
-      await updateGolfDemoOpportunity(opportunityId, { pipelineStageId: targetStageId });
-    }
-
+    const canonicalStatus = toCanonicalPurchaseRequestStatus(request.status);
+    const outcomeDeferred =
+      canonicalStatus === "purchased" || canonicalStatus === "closed_lost";
     await db.purchaseRequest.update({
       where: { id },
       data: {
         ghlOpportunityId: opportunityId,
-        ghlSyncStatus: "synced",
+        ghlSyncStatus: outcomeDeferred ? "deferred" : "synced",
         ghlLastSyncedAt: new Date(),
-        ghlSyncError: null,
+        ghlSyncError: outcomeDeferred
+          ? "Automatic opportunity outcomes are temporarily suppressed until an opportunity-level keep-active override is available."
+          : null,
       },
     });
+    if (outcomeDeferred) {
+      warnings.push(
+        "Purchase request saved; automatic GHL opportunity outcomes are deferred until the keep-active override is supported."
+      );
+    }
   } catch (syncErr) {
     const message = syncErr instanceof Error ? syncErr.message : String(syncErr);
     console.warn(
-      `[PATCH /api/staff/purchase-requests/${id}] Final status GHL sync failed:`,
+      `[PATCH /api/staff/purchase-requests/${id}] Opportunity stage synchronization failed:`,
       message
     );
-    await db.purchaseRequest.update({
-      where: { id },
-      data: {
-        ghlSyncStatus: "failed",
-        ghlSyncError: message,
-      },
-    });
+    try {
+      await db.purchaseRequest.update({
+        where: { id },
+        data: {
+          ghlSyncStatus: "failed",
+          ghlSyncError: message,
+        },
+      });
+    } catch (recordError) {
+      console.error(
+        `[PATCH /api/staff/purchase-requests/${id}] Failed to record GHL stage sync error:`,
+        recordError
+      );
+    }
+    warnings.push(`GHL opportunity stage synchronization failed: ${message}`);
   }
+  return warnings;
 }
 
 export async function PATCH(
@@ -154,12 +196,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Purchase request not found" }, { status: 404 });
     }
 
-    const canonicalStatus = toCanonicalPurchaseRequestStatus(updated.status);
-    if (canonicalStatus === "purchased" || canonicalStatus === "closed_lost") {
-      await syncFinalStatusToGhl(id, canonicalStatus);
-    }
-
-    const warnings = await syncOpportunityValue(id, updated.opportunityId);
+    const warnings = await syncPurchaseRequestOpportunityStage(id);
+    warnings.push(...await syncOpportunityValue(id, updated.opportunityId));
     return NextResponse.json({ id: updated.id, status: updated.status, warnings });
   }
 
@@ -199,9 +237,8 @@ export async function PATCH(
     warnings.push("Updated purchase request emails could not be delivered.");
   }
 
-  const canonicalStatus = toCanonicalPurchaseRequestStatus(replacement.status);
-  if (canonicalStatus === "purchased" || canonicalStatus === "closed_lost") {
-    await syncFinalStatusToGhl(id, canonicalStatus);
+  if (parsed.data.status) {
+    warnings.push(...await syncPurchaseRequestOpportunityStage(id));
   }
   warnings.push(...await syncOpportunityValue(id, replacement.opportunityId));
 

@@ -24,8 +24,10 @@ after(() => {
 });
 
 let syncModule: typeof import("@/lib/ghl/opportunityTransitionSync");
+let purchaseSyncModule: typeof import("@/lib/ghl/purchaseRequestOpportunitySync");
 before(async () => {
   syncModule = await import("@/lib/ghl/opportunityTransitionSync");
+  purchaseSyncModule = await import("@/lib/ghl/purchaseRequestOpportunitySync");
 });
 
 const stageIds: OpportunityStageIds = {
@@ -57,17 +59,29 @@ function harness(initial = opportunity()) {
   let current = initial;
   const writes: Record<string, unknown>[] = [];
   const finishes: { status: string; message: string }[] = [];
+  const steps: string[] = [];
+  let purchaseRequestStatuses: readonly string[] = [];
   const dependencies: OpportunityTransitionSyncDependencies = {
     getConfiguration: () => ({
       locationId: "location-1",
       pipelineId: "pipeline-1",
       stageIds,
     }),
-    claim: async () => ({ status: "claimed", eventId: 12 }),
-    getOpportunity: async () => current,
+    claim: async () => {
+      steps.push("claim");
+      return { status: "claimed", eventId: 12 };
+    },
+    getOpportunity: async () => {
+      steps.push("opportunity");
+      return current;
+    },
     updateOpportunity: async (_id, updates) => {
       writes.push(updates);
       current = { ...current, ...updates };
+    },
+    getPurchaseRequestStatuses: async () => {
+      steps.push("purchase-request-facts");
+      return purchaseRequestStatuses;
     },
     finish: async (_id, status, message) => {
       finishes.push({ status, message });
@@ -79,7 +93,17 @@ function harness(initial = opportunity()) {
     expectedContactId: "contact-1",
     event: { type: "swing-locker-access-sent" },
   };
-  return { dependencies, finishes, input, getCurrent: () => current, writes };
+  return {
+    dependencies,
+    finishes,
+    input,
+    getCurrent: () => current,
+    setPurchaseRequestStatuses: (statuses: readonly string[]) => {
+      purchaseRequestStatuses = statuses;
+    },
+    steps,
+    writes,
+  };
 }
 
 test("legacy fitting synchronization preserves existing stage and status", async () => {
@@ -104,6 +128,165 @@ test("legacy fitting synchronization preserves existing stage and status", async
   assert.deepEqual(h.writes, [{ name: "Updated name" }]);
   assert.equal(h.getCurrent().pipelineStageId, "considering");
   assert.equal(h.getCurrent().status, "open");
+});
+
+test("purchase submission advances an eligible opportunity using coordinator-time request facts", async () => {
+  const h = harness();
+  h.setPurchaseRequestStatuses(["new_request"]);
+  const result = await purchaseSyncModule.syncSubmittedPurchaseRequestOpportunity(
+    {
+      demoSessionId: 17,
+      purchaseRequestId: 23,
+      expectedGolfClientId: 41,
+      opportunityId: "opp-1",
+      expectedContactId: "contact-1",
+    },
+    h.dependencies
+  );
+
+  assert.equal(result.status, "transitioned");
+  if (result.status === "transitioned") {
+    assert.deepEqual(result.decision.type, "transition");
+    if (result.decision.type === "transition") {
+      assert.equal(result.decision.target.stageKey, "considering-purchase");
+      assert.equal(result.decision.target.status, "open");
+    }
+  }
+  assert.deepEqual(h.writes, [
+    { pipelineStageId: "considering", status: "open" },
+  ]);
+  assert.deepEqual(h.steps, [
+    "claim",
+    "opportunity",
+    "purchase-request-facts",
+  ]);
+});
+
+test("purchase request stage failures are returned without throwing past the saved-request flow", async () => {
+  const h = harness();
+  h.setPurchaseRequestStatuses(["new_request"]);
+  h.dependencies.updateOpportunity = async () => {
+    throw new Error("GHL stage write failed");
+  };
+  const result = await purchaseSyncModule.syncSubmittedPurchaseRequestOpportunity(
+    {
+      demoSessionId: 17,
+      purchaseRequestId: 23,
+      expectedGolfClientId: 41,
+      expectedContactId: "contact-1",
+      opportunityId: "opp-1",
+    },
+    h.dependencies
+  );
+
+  assert.equal(result.status, "failed");
+  if (result.status === "failed") {
+    assert.match(result.error, /GHL stage write failed/);
+  }
+  assert.equal(h.finishes.at(-1)?.status, "error");
+});
+
+test("submission preserves Needs Another Fitting and inactive opportunity stages", async () => {
+  for (const [pipelineStageId, status] of [
+    ["another-fitting", "open"],
+    ["purchased", "won"],
+    ["closed", "lost"],
+    ["nurture", "open"],
+  ] as const) {
+    const h = harness(opportunity({ pipelineStageId, status }));
+    h.setPurchaseRequestStatuses(["new_request"]);
+    const result =
+      await purchaseSyncModule.syncSubmittedPurchaseRequestOpportunity(
+        {
+          demoSessionId: 17,
+          purchaseRequestId: 23,
+          expectedGolfClientId: 41,
+          opportunityId: "opp-1",
+          expectedContactId: "contact-1",
+        },
+        h.dependencies
+      );
+    assert.equal(result.status, "no-op");
+    assert.deepEqual(h.writes, []);
+  }
+});
+
+test("status updates use all opportunity facts and align outcome stage and status", async () => {
+  for (const [statuses, stage, status] of [
+    [["purchased", "closed_lost"], "purchased", "won"],
+    [["closed_lost", "closed_lost"], "closed", "lost"],
+  ] as const) {
+    const h = harness(opportunity({ pipelineStageId: "considering" }));
+    h.setPurchaseRequestStatuses(statuses);
+    const result = await syncModule.synchronizeOpportunityTransition(
+      {
+        ...h.input,
+        purchaseRequestId: 23,
+        expectedGolfClientId: 41,
+        event: { type: "purchase-request-status-updated" },
+      },
+      h.dependencies
+    );
+    assert.equal(result.status, "transitioned");
+    assert.deepEqual(h.writes, [{ pipelineStageId: stage, status }]);
+  }
+});
+
+test("outstanding, absent, and unknown opportunity facts fail safe without closing", async () => {
+  for (const statuses of [
+    ["new_request", "closed_lost"],
+    ["reviewing", "purchased"],
+    [],
+  ]) {
+    const h = harness(opportunity({ pipelineStageId: "considering" }));
+    h.setPurchaseRequestStatuses(statuses);
+    const result = await syncModule.synchronizeOpportunityTransition(
+      {
+        ...h.input,
+        purchaseRequestId: 23,
+        expectedGolfClientId: 41,
+        event: { type: "purchase-request-status-updated" },
+      },
+      h.dependencies
+    );
+    assert.equal(result.status, "no-op");
+    assert.deepEqual(h.writes, []);
+  }
+
+  const unknown = harness(opportunity({ pipelineStageId: "considering" }));
+  unknown.setPurchaseRequestStatuses(["purchased", "unknown"]);
+  const result = await syncModule.synchronizeOpportunityTransition(
+    {
+      ...unknown.input,
+      purchaseRequestId: 23,
+      expectedGolfClientId: 41,
+      event: { type: "purchase-request-status-updated" },
+    },
+    unknown.dependencies
+  );
+  assert.equal(result.status, "refused");
+  assert.deepEqual(unknown.writes, []);
+});
+
+test("staff update wrapper suppresses closure until a persisted override is supported", async () => {
+  const h = harness(opportunity({ pipelineStageId: "considering" }));
+  h.setPurchaseRequestStatuses(["purchased"]);
+  const result = await purchaseSyncModule.syncUpdatedPurchaseRequestOpportunity(
+    {
+      demoSessionId: 17,
+      purchaseRequestId: 23,
+      expectedGolfClientId: 41,
+      opportunityId: "opp-1",
+      expectedContactId: "contact-1",
+    },
+    h.dependencies
+  );
+
+  assert.equal(result.status, "no-op");
+  if (result.status === "no-op") {
+    assert.match(result.decision.reason, /staff override prevents/);
+  }
+  assert.deepEqual(h.writes, []);
 });
 
 test("access advances Demo Submitted, then avoids a redundant resend PUT", async () => {

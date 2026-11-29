@@ -6,11 +6,7 @@ import {
 } from "@/lib/queries/purchase-requests";
 import { db } from "@/lib/db";
 import { deliverPurchaseRequestEmails } from "@/lib/ghl/deliverPurchaseRequestEmails";
-import {
-  updateGolfDemoOpportunity,
-  getOpportunityById,
-  STAGE_CONSIDERING_PURCHASE,
-} from "@/lib/ghl/opportunities";
+import { syncSubmittedPurchaseRequestOpportunity } from "@/lib/ghl/purchaseRequestOpportunitySync";
 import { isDuplicatePurchaseRequest, purchaseClubName } from "@/lib/purchase-request-workflow";
 import { drainPurchaseRequestOpportunityValue } from "@/lib/ghl/purchaseRequestOpportunityValue";
 
@@ -66,13 +62,16 @@ export async function POST(req: NextRequest) {
       clientId: golfClientId, // ownership
       status: "finalized",    // finalized-only
     },
-    select: { id: true },
+    select: {
+      id: true,
+      ghlOpportunityId: true,
+      client: { select: { ghlContactId: true } },
+    },
   });
 
   if (!demoSession) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
-
   // ── Verify all clubIds belong to this session ───────────────────────────────
   const clubs = await db.demoClubTest.findMany({
     where: {
@@ -116,65 +115,65 @@ export async function POST(req: NextRequest) {
     console.error("[purchase-request] Failed to deliver confirmation emails:", error);
   }
 
-  // ── Move GHL opportunity to Considering Purchase stage ─────────────────────────
-  // After successful request creation and email delivery, check if the session has
-  // a linked GHL opportunity. If so, move it to Considering Purchase stage.
-  // Failure here does not block the purchase request.
+  // ── Synchronize the linked opportunity stage ────────────────────────────────
+  // The shared policy preserves advanced and inactive stages; a GHL failure does
+  // not undo the saved request or its customer confirmation.
   try {
-    const sessionWithOpp = await db.demoSession.findUnique({
-      where: { id: demoSessionId },
-      select: { ghlOpportunityId: true },
-    });
-
-    if (sessionWithOpp?.ghlOpportunityId) {
-      const opp = await getOpportunityById(sessionWithOpp.ghlOpportunityId);
-      if (opp) {
-        // Stages that block moving forward to Considering Purchase.
-        // Skip if already in final stages (Purchased, Closed, etc).
-        const stagesToSkip = [
-          process.env.GHL_SWINGLOCKER_STAGE_NEEDS_ANOTHER_FITTING_ID,
-          process.env.GHL_SWINGLOCKER_STAGE_PURCHASED_ID,
-          process.env.GHL_SWINGLOCKER_STAGE_CLOSED_NO_PURCHASE_ID,
-          process.env.GHL_SWINGLOCKER_STAGE_LONG_TERM_NURTURE_ID,
-        ].filter((id): id is string => !!id);
-
-        // If already in a skip stage, do not move
-        if (!stagesToSkip.includes(opp.pipelineStageId)) {
-          // Allowed: Demo Submitted, Swing Locker Sent, Locker Opened,
-          // Engaged / In Conversation, or already Considering Purchase
-          const consideringPurchaseId = STAGE_CONSIDERING_PURCHASE();
-
-          await updateGolfDemoOpportunity(sessionWithOpp.ghlOpportunityId, {
-            pipelineStageId: consideringPurchaseId,
-          });
-
-          // Update purchase request with GHL sync status
-          await db.purchaseRequest.update({
-            where: { id: result.id },
-            data: {
-              ghlOpportunityId: sessionWithOpp.ghlOpportunityId,
-              ghlSyncStatus: "synced",
-              ghlLastSyncedAt: new Date(),
-              ghlSyncError: null,
-            },
-          });
-        }
-      }
+    const opportunityId = result.opportunityId;
+    if (
+      !opportunityId ||
+      demoSession.ghlOpportunityId !== opportunityId ||
+      !demoSession.client.ghlContactId
+    ) {
+      throw new Error(
+        "The purchase request's fitting, customer, and GHL opportunity associations could not be verified."
+      );
     }
+
+    const transition = await syncSubmittedPurchaseRequestOpportunity({
+      demoSessionId,
+      purchaseRequestId: result.id,
+      expectedGolfClientId: golfClientId,
+      expectedContactId: demoSession.client.ghlContactId,
+      opportunityId,
+    });
+    if (
+      transition.status === "failed" ||
+      transition.status === "refused" ||
+      transition.status === "busy"
+    ) {
+      throw new Error(
+        transition.status === "failed"
+          ? transition.error
+          : transition.reason
+      );
+    }
+
+    await db.purchaseRequest.update({
+      where: { id: result.id },
+      data: {
+        ghlOpportunityId: opportunityId,
+        ghlSyncStatus: "synced",
+        ghlLastSyncedAt: new Date(),
+        ghlSyncError: null,
+      },
+    });
   } catch (stageErr) {
-    // Log but do not fail the purchase request
+    // Log but do not fail the purchase request.
     const errorMessage =
       stageErr instanceof Error ? stageErr.message : String(stageErr);
     console.warn(
-      "[POST /api/swing-locker/purchase-requests] Failed to move opportunity to Considering Purchase:",
+      "[POST /api/swing-locker/purchase-requests] Opportunity stage synchronization failed:",
       errorMessage
     );
 
-    // Mark purchase request with GHL error
     try {
       await db.purchaseRequest.update({
         where: { id: result.id },
         data: {
+          ...(result.opportunityId
+            ? { ghlOpportunityId: result.opportunityId }
+            : {}),
           ghlSyncStatus: "failed",
           ghlSyncError: errorMessage,
         },

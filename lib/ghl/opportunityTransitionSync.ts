@@ -10,6 +10,7 @@ import {
   type OpportunityStageIds,
 } from "@/lib/pipeline/stages";
 import { isDefiniteGhlNoMutation } from "./client";
+import { getOpportunityPurchaseRequestStatuses } from "./purchaseRequestOpportunityFacts";
 import {
   getOpportunityByIdStrict,
   getSwingLockerOpportunityConfiguration,
@@ -25,6 +26,9 @@ export interface OpportunityTransitionSyncInput {
   opportunityId: string;
   expectedContactId: string;
   event: OpportunityTransitionEvent;
+  expectedGolfClientId?: number;
+  purchaseRequestId?: number;
+  staffOverride?: boolean;
   name?: string;
 }
 
@@ -62,6 +66,14 @@ export interface OpportunityTransitionSyncDependencies {
       status?: string;
     }
   ): Promise<void>;
+  getPurchaseRequestStatuses?(
+    input: {
+      opportunityId: string;
+      demoSessionId: number;
+      purchaseRequestId: number;
+      expectedGolfClientId: number;
+    }
+  ): Promise<readonly string[]>;
   finish(
     eventId: number,
     status: "success" | "error" | "refused",
@@ -76,6 +88,10 @@ function messageFor(
   return JSON.stringify({
     opportunityId: input.opportunityId,
     event: input.event.type,
+    ...(input.purchaseRequestId !== undefined
+      ? { purchaseRequestId: input.purchaseRequestId }
+      : {}),
+    ...(input.staffOverride ? { staffOverride: true } : {}),
     reason,
   });
 }
@@ -145,6 +161,37 @@ export async function synchronizeOpportunityTransition(
       return { status: "refused", reason: invalidReason };
     }
 
+    let purchaseRequestStatuses: readonly string[] | undefined;
+    if (
+      input.event.type === "purchase-request-submitted" ||
+      input.event.type === "purchase-request-status-updated"
+    ) {
+      if (
+        typeof input.expectedGolfClientId !== "number" ||
+        !Number.isSafeInteger(input.expectedGolfClientId) ||
+        input.expectedGolfClientId <= 0 ||
+        typeof input.purchaseRequestId !== "number" ||
+        !Number.isSafeInteger(input.purchaseRequestId) ||
+        input.purchaseRequestId <= 0 ||
+        !dependencies.getPurchaseRequestStatuses
+      ) {
+        const reason =
+          "Purchase request synchronization requires validated request and customer associations.";
+        await dependencies.finish(
+          claim.eventId,
+          "refused",
+          messageFor(input, reason)
+        );
+        return { status: "refused", reason };
+      }
+      purchaseRequestStatuses = await dependencies.getPurchaseRequestStatuses({
+        opportunityId: input.opportunityId,
+        demoSessionId: input.demoSessionId,
+        purchaseRequestId: input.purchaseRequestId,
+        expectedGolfClientId: input.expectedGolfClientId,
+      });
+    }
+
     const decision = resolveOpportunityTransition({
       current: {
         pipelineStageId: opportunity.pipelineStageId,
@@ -152,6 +199,8 @@ export async function synchronizeOpportunityTransition(
       },
       event: input.event,
       stageIds: configuration.stageIds,
+      purchaseRequestStatuses,
+      staffOverride: input.staffOverride,
     });
     const decisionRefusal = refusalReason(decision);
     if (decisionRefusal) {
@@ -339,6 +388,10 @@ export function createOpportunityTransitionSyncDependencies(
             message: JSON.stringify({
               opportunityId: input.opportunityId,
               event: input.event.type,
+              ...(input.purchaseRequestId !== undefined
+                ? { purchaseRequestId: input.purchaseRequestId }
+                : {}),
+              ...(input.staffOverride ? { staffOverride: true } : {}),
             }),
           },
         });
@@ -352,6 +405,8 @@ export function createOpportunityTransitionSyncDependencies(
         updates,
         AbortSignal.timeout(10_000)
       ),
+    getPurchaseRequestStatuses: (input) =>
+      getOpportunityPurchaseRequestStatuses(input, client),
     finish: async (eventId, status, message) => {
       const result = await client.ghlSyncEvent.updateMany({
         where: {
