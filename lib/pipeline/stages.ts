@@ -12,6 +12,9 @@ export type OpportunityStageKey =
   | "long-term-nurture"
   | "closed-no-purchase";
 export type OpportunityHistoryFilter = "all" | "active" | "inactive";
+export type OpportunityStageIds = Readonly<
+  Partial<Record<OpportunityStageKey, string>>
+>;
 
 interface OpportunityStageDefinition {
   key: OpportunityStageKey;
@@ -109,14 +112,50 @@ export function getMissingOpportunityStageConfiguration(): string[] {
   ).map((definition) => definition.environmentVariable);
 }
 
+export function getConfiguredOpportunityStageIds(): OpportunityStageIds {
+  const stageIds: Partial<Record<OpportunityStageKey, string>> = {};
+  for (const definition of OPPORTUNITY_STAGE_DEFINITIONS) {
+    const stageId = process.env[definition.environmentVariable]?.trim();
+    if (stageId) stageIds[definition.key] = stageId;
+  }
+  return stageIds;
+}
+
+export function resolveOpportunityStageKey(
+  pipelineStageId: string | null | undefined,
+  stageIds: OpportunityStageIds
+): OpportunityStageKey | null {
+  const normalizedStageId = pipelineStageId?.trim();
+  if (!normalizedStageId) return null;
+
+  const matches = OPPORTUNITY_STAGE_DEFINITIONS.filter(
+    (definition) => stageIds[definition.key]?.trim() === normalizedStageId
+  );
+  return matches.length === 1 ? matches[0].key : null;
+}
+
+export function getOpportunityStageActivity(
+  stageKey: OpportunityStageKey
+): OpportunityActivity {
+  return (
+    OPPORTUNITY_STAGE_DEFINITIONS.find(
+      (definition) => definition.key === stageKey
+    )?.activity ?? "unknown"
+  );
+}
+
 function getConfiguredStageDefinition(
   pipelineStageId: string
 ): OpportunityStageDefinition | null {
-  const matches = OPPORTUNITY_STAGE_DEFINITIONS.filter(
-    (definition) =>
-      process.env[definition.environmentVariable]?.trim() === pipelineStageId
+  const stageKey = resolveOpportunityStageKey(
+    pipelineStageId,
+    getConfiguredOpportunityStageIds()
   );
-  return matches.length === 1 ? matches[0] : null;
+  return (
+    OPPORTUNITY_STAGE_DEFINITIONS.find(
+      (definition) => definition.key === stageKey
+    ) ?? null
+  );
 }
 
 export function getConfiguredStageLabel(
