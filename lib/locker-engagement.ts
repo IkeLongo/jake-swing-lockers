@@ -146,10 +146,10 @@ export function summarizeLockerEngagement(
   };
 }
 
-export function filterLockerEngagementItems(
-  items: readonly LockerEngagementItem[],
+export function filterLockerEngagementItems<T extends LockerEngagementItem>(
+  items: readonly T[],
   filter: LockerEngagementFilter,
-): LockerEngagementItem[] {
+): T[] {
   if (filter === "all-sent") return [...items];
   return items.filter((item) => item.state === filter);
 }

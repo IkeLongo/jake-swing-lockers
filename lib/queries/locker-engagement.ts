@@ -6,6 +6,11 @@ import {
   SUCCESSFUL_ACCESS_INVITE_EVENT_TYPE,
   summarizeLockerEngagement,
 } from "@/lib/locker-engagement";
+import {
+  LOCKER_REMINDER_EVENT_TYPE,
+  resolveLockerReminderEligibility,
+  type LockerReminderEngagementItem,
+} from "@/lib/locker-reminders";
 
 const LOCKER_VIEW_TRACKING_MIGRATION =
   "20261129120000_add_locker_first_viewed_at";
@@ -52,7 +57,12 @@ export async function getLockerEngagementData(now = new Date()) {
       status: true,
       lockerFirstViewedAt: true,
       client: {
-        select: { firstName: true, lastName: true, email: true },
+        select: {
+          firstName: true,
+          lastName: true,
+          email: true,
+          ghlContactId: true,
+        },
       },
       ghlSyncEvents: {
         where: {
@@ -60,6 +70,7 @@ export async function getLockerEngagementData(now = new Date()) {
             in: [
               SUCCESSFUL_ACCESS_INVITE_EVENT_TYPE,
               FAILED_ACCESS_INVITE_EVENT_TYPE,
+              LOCKER_REMINDER_EVENT_TYPE,
             ],
           },
         },
@@ -71,17 +82,54 @@ export async function getLockerEngagementData(now = new Date()) {
         take: 1,
         select: { id: true },
       },
+      purchaseRequests: {
+        take: 1,
+        select: { id: true },
+      },
     },
   });
 
-  const items = buildLockerEngagementItems(
+  const engagementItems = buildLockerEngagementItems(
     candidates,
     now,
     trackingStartedAt,
   );
+  const candidatesById = new Map(
+    candidates.map((candidate) => [candidate.id, candidate]),
+  );
+  const items: LockerReminderEngagementItem[] = engagementItems.map((item) => {
+    const candidate = candidatesById.get(item.sessionId);
+    if (!candidate) {
+      throw new Error(
+        `Locker engagement candidate #${item.sessionId} could not be resolved.`,
+      );
+    }
+
+    const eligibility = resolveLockerReminderEligibility(
+      {
+        ...candidate,
+        hasPurchaseRequest: candidate.purchaseRequests.length > 0,
+        // The send endpoint verifies this saved contact association with GHL.
+        hasVerifiedSwingLockerContact: Boolean(candidate.client.ghlContactId),
+        reminderEvents: candidate.ghlSyncEvents
+          .filter((event) => event.eventType === LOCKER_REMINDER_EVENT_TYPE)
+          .map(({ status, createdAt }) => ({ status, createdAt })),
+      },
+      now,
+      trackingStartedAt,
+    );
+
+    return {
+      ...item,
+      latestSuccessfulReminderAt: eligibility.latestSuccessfulReminderAt,
+      reminderEligible: eligibility.eligible,
+      reminderIneligibilityReason: eligibility.reason ?? null,
+    };
+  });
+
   return {
     items,
-    stats: summarizeLockerEngagement(items),
+    stats: summarizeLockerEngagement(engagementItems),
     now,
   };
 }

@@ -1,10 +1,14 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import {
   filterLockerEngagementItems,
   LOCKER_ENGAGEMENT_FILTERS,
   type LockerEngagementFilter,
-  type LockerEngagementItem,
 } from "@/lib/locker-engagement";
+import type { LockerReminderEngagementItem } from "@/lib/locker-reminders";
+import LockerReminderAction from "./LockerReminderAction";
 
 const FILTER_LABELS: Record<LockerEngagementFilter, string> = {
   "all-sent": "All Sent",
@@ -24,6 +28,10 @@ function formatSentAt(date: Date): string {
   });
 }
 
+function formatReminderAt(date: Date | null): string {
+  return date ? formatSentAt(date) : "—";
+}
+
 function formatTimeSinceSent(sentAt: Date, now: Date): string {
   const elapsedDays = Math.floor(
     Math.max(0, now.getTime() - sentAt.getTime()) / (24 * 60 * 60 * 1000),
@@ -34,7 +42,7 @@ function formatTimeSinceSent(sentAt: Date, now: Date): string {
 }
 
 function getDetailsHref(
-  item: LockerEngagementItem,
+  item: LockerReminderEngagementItem,
   filter: LockerEngagementFilter,
 ): string {
   if (item.latestImportBatchId !== null) {
@@ -50,11 +58,18 @@ export default function LockerEngagementTable({
   filter,
   now,
 }: {
-  items: readonly LockerEngagementItem[];
+  items: readonly LockerReminderEngagementItem[];
   filter: LockerEngagementFilter;
   now: Date;
 }) {
+  const [lastReminderOverrides, setLastReminderOverrides] = useState<
+    Record<number, Date>
+  >({});
   const filteredItems = filterLockerEngagementItems(items, filter);
+  const handleReminderSent = (sessionId: number, sentAt: Date | null) => {
+    if (!sentAt) return;
+    setLastReminderOverrides((current) => ({ ...current, [sessionId]: sentAt }));
+  };
 
   return (
     <>
@@ -106,7 +121,12 @@ export default function LockerEngagementTable({
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Engagement
                 </th>
-                <th className="px-4 py-3" />
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Last Reminder
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -140,13 +160,25 @@ export default function LockerEngagementTable({
                       {item.state === "opened" ? "Opened" : "Unopened"}
                     </span>
                   </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                    {formatReminderAt(
+                      lastReminderOverrides[item.sessionId] ??
+                        item.latestSuccessfulReminderAt,
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right">
-                    <Link
-                      href={getDetailsHref(item, filter)}
-                      className="whitespace-nowrap rounded-sm font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      View Fitting
-                    </Link>
+                    <div className="flex flex-col items-end gap-2">
+                      <LockerReminderAction
+                        item={item}
+                        onSent={handleReminderSent}
+                      />
+                      <Link
+                        href={getDetailsHref(item, filter)}
+                        className="whitespace-nowrap rounded-sm font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        View Fitting
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -2,6 +2,7 @@ import { parseEmailStrict } from "@/lib/imports/customer-identifiers";
 import {
   buildLockerEngagementItems,
   type LockerEngagementCandidate,
+  type LockerEngagementItem,
 } from "@/lib/locker-engagement";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +40,12 @@ export interface LockerReminderEligibility {
   customerEmail: string | null;
 }
 
+export interface LockerReminderEngagementItem extends LockerEngagementItem {
+  latestSuccessfulReminderAt: Date | null;
+  reminderEligible: boolean;
+  reminderIneligibilityReason: LockerReminderIneligibilityReason | null;
+}
+
 export class LockerReminderRequestError extends Error {
   constructor(
     message: string,
@@ -50,33 +57,36 @@ export class LockerReminderRequestError extends Error {
   }
 }
 
+export function getLockerReminderIneligibilityMessage(
+  reason: LockerReminderIneligibilityReason,
+): string {
+  const messages: Record<LockerReminderIneligibilityReason, string> = {
+    "not-finalized": "Fitting is not finalized.",
+    "outside-engagement-cohort": "Outside the eligible 30-day tracking cohort.",
+    "initial-wait-period": "Wait at least 3 days after the first access send.",
+    "already-opened": "Fitting has already been opened.",
+    "purchase-request-exists": "A purchase request exists for this fitting.",
+    "reminder-pending": "A reminder is already sending.",
+    "reminder-cooldown": "A reminder was sent within the last 7 days.",
+    "invalid-customer-email": "Customer email is missing or invalid.",
+    "unverified-contact": "Swing Locker contact needs verification.",
+  };
+  return messages[reason];
+}
+
 export function createLockerReminderEligibilityError(
   reason: LockerReminderIneligibilityReason,
 ): LockerReminderRequestError {
-  const messages: Record<LockerReminderIneligibilityReason, string> = {
-    "not-finalized": "Only finalized fittings are eligible for a reminder.",
-    "outside-engagement-cohort":
-      "This fitting is not in the eligible 30-day Swing Locker engagement cohort.",
-    "initial-wait-period":
-      "At least three days must pass after the first successful access send before a reminder can be sent.",
-    "already-opened": "This fitting has already been opened.",
-    "purchase-request-exists":
-      "A purchase request exists for this fitting, so a reminder is not needed.",
-    "reminder-pending":
-      "A reminder is already being sent for this fitting. Please wait before trying again.",
-    "reminder-cooldown":
-      "A reminder was successfully sent within the last seven days.",
-    "invalid-customer-email":
-      "The customer does not have a valid email address for a reminder.",
-    "unverified-contact":
-      "The customer's Swing Locker contact could not be verified.",
-  };
   const status =
     reason === "invalid-customer-email" || reason === "unverified-contact"
       ? 422
       : 409;
 
-  return new LockerReminderRequestError(messages[reason], status, reason);
+  return new LockerReminderRequestError(
+    getLockerReminderIneligibilityMessage(reason),
+    status,
+    reason,
+  );
 }
 
 export function resolveLockerReminderEligibility(

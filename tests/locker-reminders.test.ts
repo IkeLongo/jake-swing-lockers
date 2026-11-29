@@ -146,6 +146,23 @@ test("a successful reminder blocks for seven days, with the exact boundary eligi
   assert.equal(resolve(atCooldownBoundary).eligible, true);
 });
 
+test("latest reminder date uses the most recent success and ignores failed sends", () => {
+  const latestSuccess = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
+  const result = resolve(makeCandidate({
+    reminderEvents: [
+      {
+        status: "success",
+        createdAt: new Date(now.getTime() - 9 * 24 * 60 * 60 * 1000),
+      },
+      { status: "success", createdAt: latestSuccess },
+      { status: "error", createdAt: new Date(now.getTime() - 1000) },
+    ],
+  }));
+
+  assert.equal(result.latestSuccessfulReminderAt, latestSuccess);
+  assert.equal(result.reason, "reminder-cooldown");
+});
+
 test("failed attempts may be retried and an active pending attempt blocks repeats", () => {
   const failed = makeCandidate({
     reminderEvents: [{
