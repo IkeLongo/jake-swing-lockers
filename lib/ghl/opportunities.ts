@@ -1,6 +1,9 @@
 import { ghlFetch, GhlConfigurationError } from "./client";
 import { resolveOpportunityTransition } from "@/lib/pipeline/opportunity-transition";
-import { getConfiguredOpportunityStageIds } from "@/lib/pipeline/stages";
+import {
+  classifyGhlOpportunity,
+  getConfiguredOpportunityStageIds,
+} from "@/lib/pipeline/stages";
 
 const LOCATION_ID = () => {
   const id = process.env.GHL_SWINGLOCKER_LOCATION_ID;
@@ -125,7 +128,8 @@ export async function listOpenOpportunitiesForContact(
       opportunity.contactId === ghlContactId &&
       opportunity.locationId === locationId &&
       opportunity.pipelineId === pipelineId &&
-      opportunity.status === "open",
+      opportunity.status === "open" &&
+      classifyGhlOpportunity(opportunity).activity === "active",
   );
 }
 
@@ -182,7 +186,8 @@ export async function validateOpportunitySelection(
     opportunity.contactId !== ghlContactId ||
     opportunity.locationId !== LOCATION_ID() ||
     opportunity.pipelineId !== PIPELINE_ID() ||
-    opportunity.status !== "open"
+    opportunity.status !== "open" ||
+    classifyGhlOpportunity(opportunity).activity !== "active"
   ) {
     return { valid: false, reason: "not_relevant" };
   }

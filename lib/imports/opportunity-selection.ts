@@ -244,7 +244,7 @@ export async function saveOpportunitySelection(
           validation.reason,
           validation.reason === "not_found"
             ? "The selected GHL opportunity was not found."
-            : "The selected opportunity is not an open opportunity for this customer's GHL contact in the Swing Locker pipeline.",
+            : "The selected opportunity is not an active opportunity for this customer's GHL contact in the Swing Locker pipeline.",
         );
       }
     } catch {

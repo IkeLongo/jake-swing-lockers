@@ -91,12 +91,12 @@ test("create-new allows Continue even with no opportunities", () => {
   assert.equal(getContinueHint(response), null);
 });
 
-test("existing selection allows Continue only while still an open candidate", () => {
+test("existing selection allows Continue only while still an active candidate", () => {
   const state = { opportunityResolution: "existing", selectedGhlOpportunityId: "opp-1" } as const;
   assert.equal(canContinueFromOpportunity({ state, opportunities }), true);
   const stale = { state, opportunities: [] };
   assert.equal(canContinueFromOpportunity(stale), false);
-  assert.match(getContinueHint(stale) ?? "", /no longer open/);
+  assert.match(getContinueHint(stale) ?? "", /no longer active/);
 });
 
 test("PUT bodies match the API contract", () => {

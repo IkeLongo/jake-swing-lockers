@@ -218,7 +218,7 @@ export function OpportunitySection({ batchId }: Props) {
           </p>
         ) : noExisting ? (
           <p className="mt-2 text-sm text-muted-foreground font-body">
-            No open opportunities found for this customer. Create a new one
+            No active opportunities found for this customer. Create a new one
             below.
           </p>
         ) : (

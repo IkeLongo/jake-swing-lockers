@@ -221,7 +221,7 @@ export function isSameChoice(
   );
 }
 
-// A staged "existing" choice is only usable if it is still an open candidate.
+// A staged "existing" choice is only usable if it is still an active candidate.
 export function isStagedSelectionAvailable(
   response: Pick<OpportunityResolutionResponse, "state" | "opportunities">,
 ): boolean {
@@ -247,7 +247,7 @@ export function getContinueHint(
     return "Choose an opportunity or create a new one to continue.";
   }
   if (!isStagedSelectionAvailable(response)) {
-    return "The previously selected opportunity is no longer open. Choose another option.";
+    return "The previously selected opportunity is no longer active. Choose another option.";
   }
   return null;
 }

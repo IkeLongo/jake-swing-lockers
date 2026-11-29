@@ -15,7 +15,41 @@ const originalGhlEnvironment = {
   GHL_SWINGLOCKER_LOCATION_ID: process.env.GHL_SWINGLOCKER_LOCATION_ID,
   GHL_SWINGLOCKER_PIPELINE_ID: process.env.GHL_SWINGLOCKER_PIPELINE_ID,
   GHL_OPPORTUNITY_READ_ONLY: process.env.GHL_OPPORTUNITY_READ_ONLY,
+  GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID,
+  GHL_SWINGLOCKER_STAGE_SWING_LOCKER_SENT_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_SWING_LOCKER_SENT_ID,
+  GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID,
+  GHL_SWINGLOCKER_STAGE_ENGAGED_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_ENGAGED_ID,
+  GHL_SWINGLOCKER_STAGE_CONSIDERING_PURCHASE_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_CONSIDERING_PURCHASE_ID,
+  GHL_SWINGLOCKER_STAGE_NEEDS_ANOTHER_FITTING_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_NEEDS_ANOTHER_FITTING_ID,
+  GHL_SWINGLOCKER_STAGE_PURCHASED_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_PURCHASED_ID,
+  GHL_SWINGLOCKER_STAGE_LONG_TERM_NURTURE_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_LONG_TERM_NURTURE_ID,
+  GHL_SWINGLOCKER_STAGE_CLOSED_NO_PURCHASE_ID:
+    process.env.GHL_SWINGLOCKER_STAGE_CLOSED_NO_PURCHASE_ID,
 };
+
+const opportunityStageEnvironment = {
+  GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID: "stage-1",
+  GHL_SWINGLOCKER_STAGE_SWING_LOCKER_SENT_ID: "stage-2",
+  GHL_SWINGLOCKER_STAGE_LOCKER_OPENED_ID: "stage-3",
+  GHL_SWINGLOCKER_STAGE_ENGAGED_ID: "stage-4",
+  GHL_SWINGLOCKER_STAGE_CONSIDERING_PURCHASE_ID: "stage-5",
+  GHL_SWINGLOCKER_STAGE_NEEDS_ANOTHER_FITTING_ID: "stage-6",
+  GHL_SWINGLOCKER_STAGE_PURCHASED_ID: "stage-7",
+  GHL_SWINGLOCKER_STAGE_LONG_TERM_NURTURE_ID: "stage-nurture",
+  GHL_SWINGLOCKER_STAGE_CLOSED_NO_PURCHASE_ID: "stage-closed",
+};
+
+function configureOpportunityStageEnvironment() {
+  Object.assign(process.env, opportunityStageEnvironment);
+}
 
 after(() => {
   for (const [key, value] of Object.entries(originalGhlEnvironment)) {
@@ -206,8 +240,9 @@ test("customer identity comparison preserves the same existing or proposed custo
   );
 });
 
-test("GHL opportunity validation checks contact, location, pipeline, and open status", async () => {
+test("GHL opportunity validation requires matching identity, open status, and active stage", async () => {
   const previousFetch = globalThis.fetch;
+  configureOpportunityStageEnvironment();
   process.env.GHL_SWINGLOCKER_PRIVATE_TOKEN = "test-token";
   process.env.GHL_SWINGLOCKER_LOCATION_ID = "location-1";
   process.env.GHL_SWINGLOCKER_PIPELINE_ID = "pipeline-1";
@@ -238,6 +273,10 @@ test("GHL opportunity validation checks contact, location, pipeline, and open st
       { ...opportunity, locationId: "other-location" },
       { ...opportunity, pipelineId: "other-pipeline" },
       { ...opportunity, status: "won" },
+      { ...opportunity, pipelineStageId: "stage-7" },
+      { ...opportunity, pipelineStageId: "stage-nurture" },
+      { ...opportunity, pipelineStageId: "stage-closed" },
+      { ...opportunity, pipelineStageId: "unconfigured-stage" },
     ]) {
       globalThis.fetch = (async () =>
         Response.json({ opportunity: mismatch })) as typeof fetch;
@@ -277,8 +316,9 @@ test("GHL validation distinguishes not-found from service failures", async () =>
   }
 });
 
-test("listing opportunities returns the candidates without selecting one", async () => {
+test("listing opportunities returns only active candidates without selecting one", async () => {
   const previousFetch = globalThis.fetch;
+  configureOpportunityStageEnvironment();
   process.env.GHL_SWINGLOCKER_PRIVATE_TOKEN = "test-token";
   process.env.GHL_SWINGLOCKER_LOCATION_ID = "location-1";
   process.env.GHL_SWINGLOCKER_PIPELINE_ID = "pipeline-1";
@@ -303,6 +343,78 @@ test("listing opportunities returns the candidates without selecting one", async
         pipelineStageId: "stage-2",
         status: "open",
       },
+      {
+        id: "opp-purchased",
+        name: "Purchased",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-7",
+        status: "open",
+      },
+      {
+        id: "opp-nurture",
+        name: "Nurture",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-nurture",
+        status: "open",
+      },
+      {
+        id: "opp-closed-lost",
+        name: "Closed Lost",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-closed",
+        status: "open",
+      },
+      {
+        id: "opp-unknown",
+        name: "Unmapped",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "unconfigured-stage",
+        status: "open",
+      },
+      {
+        id: "opp-wrong-contact",
+        name: "Other contact",
+        contactId: "contact-2",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-1",
+        status: "open",
+      },
+      {
+        id: "opp-wrong-location",
+        name: "Other location",
+        contactId: "contact-1",
+        locationId: "location-2",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-1",
+        status: "open",
+      },
+      {
+        id: "opp-wrong-pipeline",
+        name: "Other pipeline",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-2",
+        pipelineStageId: "stage-1",
+        status: "open",
+      },
+      {
+        id: "opp-closed",
+        name: "Closed status",
+        contactId: "contact-1",
+        locationId: "location-1",
+        pipelineId: "pipeline-1",
+        pipelineStageId: "stage-1",
+        status: "won",
+      },
     ];
     globalThis.fetch = (async () =>
       Response.json({ opportunities, total: opportunities.length })) as typeof fetch;
@@ -310,7 +422,7 @@ test("listing opportunities returns the candidates without selecting one", async
       "@/lib/ghl/opportunities"
     );
     const result = await listOpenOpportunitiesForContact("contact-1");
-    assert.deepEqual(result, opportunities);
+    assert.deepEqual(result, opportunities.slice(0, 2));
     assert.equal(result.length, 2);
   } finally {
     globalThis.fetch = previousFetch;
@@ -371,6 +483,7 @@ test("read-only mode permits opportunity and contact GETs but blocks writes and 
 test("opportunity selection reads work in read-only mode", async () => {
   const previousFetch = globalThis.fetch;
   const previousFlag = process.env.GHL_OPPORTUNITY_READ_ONLY;
+  configureOpportunityStageEnvironment();
   process.env.GHL_OPPORTUNITY_READ_ONLY = "true";
   process.env.GHL_SWINGLOCKER_PRIVATE_TOKEN = "test-token";
   process.env.GHL_SWINGLOCKER_LOCATION_ID = "location-1";

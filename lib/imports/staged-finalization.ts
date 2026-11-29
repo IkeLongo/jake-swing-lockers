@@ -385,7 +385,7 @@ export async function finalizeStagedImport<S extends PurchaseEligibleSummary>(
           "opportunity_no_longer_valid",
           validation.reason === "not_found"
             ? "The selected opportunity no longer exists. Choose another opportunity."
-            : "The selected opportunity is no longer an open opportunity for this customer. Choose another opportunity.",
+            : "The selected opportunity is no longer active for this customer. Choose another opportunity.",
         );
       }
     } catch {
