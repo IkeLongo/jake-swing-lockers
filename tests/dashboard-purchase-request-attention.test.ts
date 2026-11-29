@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { buildDashboardAttentionItems } from "@/lib/pipeline/dashboard-attention";
 import type { PipelineCustomer } from "@/lib/pipeline/types";
+import { SUCCESSFUL_ACCESS_INVITE_EVENT_TYPE } from "@/lib/locker-engagement";
+import {
+  resolveLockerReminderEligibility,
+  type LockerReminderCandidate,
+  type LockerReminderEngagementItem,
+} from "@/lib/locker-reminders";
+
+const attentionNow = new Date("2026-03-10T12:00:00.000Z");
+const trackingStartedAt = new Date("2026-01-01T00:00:00.000Z");
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function createPipelineCustomer(
   overrides: Partial<PipelineCustomer> = {}
@@ -28,6 +38,57 @@ function createPipelineCustomer(
       viewUrl: "/staff/purchase-requests/202",
     },
     ...overrides,
+  };
+}
+
+function createResolvedLockerReminderItem(
+  sessionId: number,
+  overrides: {
+    firstSentAt?: Date;
+    lockerFirstViewedAt?: Date | null;
+    hasPurchaseRequest?: boolean;
+    reminderEvents?: LockerReminderCandidate["reminderEvents"];
+  } = {}
+): LockerReminderEngagementItem {
+  const firstSentAt =
+    overrides.firstSentAt ?? new Date(attentionNow.getTime() - 9 * DAY_MS);
+  const candidate: LockerReminderCandidate = {
+    id: sessionId,
+    status: "finalized",
+    lockerFirstViewedAt: overrides.lockerFirstViewedAt ?? null,
+    client: {
+      firstName: "Alex",
+      lastName: "Golfer",
+      email: "alex@example.test",
+    },
+    ghlSyncEvents: [
+      {
+        eventType: SUCCESSFUL_ACCESS_INVITE_EVENT_TYPE,
+        status: "success",
+        createdAt: firstSentAt,
+      },
+    ],
+    importBatches: [],
+    hasPurchaseRequest: overrides.hasPurchaseRequest ?? false,
+    hasVerifiedSwingLockerContact: true,
+    reminderEvents: overrides.reminderEvents ?? [],
+  };
+  const eligibility = resolveLockerReminderEligibility(
+    candidate,
+    attentionNow,
+    trackingStartedAt
+  );
+
+  return {
+    sessionId,
+    customerName: "Alex Golfer",
+    customerEmail: candidate.client.email,
+    firstSentAt,
+    state: candidate.lockerFirstViewedAt === null ? "unopened" : "opened",
+    latestImportBatchId: null,
+    latestSuccessfulReminderAt: eligibility.latestSuccessfulReminderAt,
+    reminderEligible: eligibility.eligible,
+    reminderIneligibilityReason: eligibility.reason ?? null,
   };
 }
 
@@ -163,8 +224,13 @@ test("local request counts and attention stay independent of GHL and preserve op
   assert.match(requestsWithoutPipeline[1]?.reason ?? "", /subtotal unavailable/);
 
   const linkedPipeline = createPipelineCustomer();
-  const linkedItems = buildDashboardAttentionItems([linkedPipeline], requests);
-  assert.equal(linkedItems.length, 4);
+  const linkedItems = buildDashboardAttentionItems(
+    [linkedPipeline],
+    requests,
+    [createResolvedLockerReminderItem(26)],
+    attentionNow
+  );
+  assert.equal(linkedItems.length, 5);
   assert.deepEqual(
     linkedItems.map((item) => item.id),
     [
@@ -172,6 +238,7 @@ test("local request counts and attention stay independent of GHL and preserve op
       "purchase-request:202",
       "purchase-request:203",
       "purchase-request:204",
+      "locker-reminder:26",
     ]
   );
 
@@ -213,11 +280,69 @@ test("fitting review and Swing Locker follow-up attention remain available", () 
         purchaseRequest: undefined,
       }),
     ],
-    []
+    [],
+    [createResolvedLockerReminderItem(26)],
+    attentionNow
   );
 
   assert.deepEqual(
     items.map((item) => item.actionId),
-    ["review-demo", "send-swing-locker"]
+    ["review-demo", "send-swing-locker", "locker-follow-up"]
   );
+});
+
+test("locker reminder attention uses resolved per-fitting eligibility and preserves follow-up details", () => {
+  const eligibleItem = createResolvedLockerReminderItem(26);
+  const eligibleWithLastReminder = createResolvedLockerReminderItem(27, {
+    firstSentAt: new Date(attentionNow.getTime() - 10 * DAY_MS),
+    reminderEvents: [{
+      status: "success",
+      createdAt: new Date(attentionNow.getTime() - 9 * DAY_MS),
+    }],
+  });
+  const openedItem = createResolvedLockerReminderItem(28, {
+    lockerFirstViewedAt: new Date(attentionNow.getTime() - 1000),
+  });
+  const purchaseRequestItem = createResolvedLockerReminderItem(29, {
+    hasPurchaseRequest: true,
+  });
+  const cooldownItem = createResolvedLockerReminderItem(30, {
+    reminderEvents: [{
+      status: "success",
+      createdAt: new Date(attentionNow.getTime() - 2 * DAY_MS),
+    }],
+  });
+
+  assert.equal(eligibleItem.reminderEligible, true);
+  assert.equal(eligibleWithLastReminder.reminderEligible, true);
+  assert.equal(openedItem.reminderIneligibilityReason, "already-opened");
+  assert.equal(
+    purchaseRequestItem.reminderIneligibilityReason,
+    "purchase-request-exists"
+  );
+  assert.equal(cooldownItem.reminderIneligibilityReason, "reminder-cooldown");
+
+  const items = buildDashboardAttentionItems(
+    [],
+    [],
+    [
+      eligibleItem,
+      eligibleWithLastReminder,
+      openedItem,
+      purchaseRequestItem,
+      cooldownItem,
+    ],
+    attentionNow
+  );
+
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ["locker-reminder:26", "locker-reminder:27"]
+  );
+  assert.equal(items[0]?.customerName, "Alex Golfer");
+  assert.equal(items[0]?.context, "Fitting #26");
+  assert.match(items[0]?.reason ?? "", /9 days since access was sent/);
+  assert.equal(items[0]?.actionLabel, "Locker Follow-Up");
+  assert.equal(items[0]?.href, "/staff/imports?engagement=unopened");
+  assert.match(items[1]?.reason ?? "", /Last reminder: Mar 1, 2026/);
 });

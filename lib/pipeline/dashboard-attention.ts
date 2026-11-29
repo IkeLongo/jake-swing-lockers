@@ -6,13 +6,18 @@ import {
 import type { PipelineCustomer } from "@/lib/pipeline/types";
 import { toCanonicalPurchaseRequestStatus } from "@/lib/purchase-request-status";
 import type { PurchaseRequestAttentionSummary } from "@/lib/queries/purchase-requests";
+import type { LockerReminderEngagementItem } from "@/lib/locker-reminders";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type DashboardAttentionActionId = CustomerNextActionId | "locker-follow-up";
 
 export interface DashboardAttentionItem {
   id: string | number;
   customerName: string;
   context: string;
   reason: string;
-  actionId: CustomerNextActionId;
+  actionId: DashboardAttentionActionId;
   actionLabel?: string;
   href?: string;
 }
@@ -79,9 +84,50 @@ function buildPurchaseRequestAttentionItem(
   };
 }
 
+function formatElapsedAccessTime(firstSentAt: Date, now: Date): string {
+  const elapsedDays = Math.floor(
+    Math.max(0, now.getTime() - firstSentAt.getTime()) / DAY_MS
+  );
+  return `${elapsedDays} day${elapsedDays === 1 ? "" : "s"} since access was sent`;
+}
+
+function formatReminderDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function buildLockerReminderAttentionItem(
+  item: LockerReminderEngagementItem,
+  now: Date
+): DashboardAttentionItem {
+  const reasonParts = [
+    "Unopened Swing Locker",
+    formatElapsedAccessTime(item.firstSentAt, now),
+    item.latestSuccessfulReminderAt
+      ? `Last reminder: ${formatReminderDate(item.latestSuccessfulReminderAt)}`
+      : null,
+  ].filter((part): part is string => part !== null);
+
+  return {
+    id: `locker-reminder:${item.sessionId}`,
+    customerName: item.customerName,
+    context: `Fitting #${item.sessionId}`,
+    reason: reasonParts.join(" · "),
+    actionId: "locker-follow-up",
+    actionLabel: "Locker Follow-Up",
+    href: "/staff/imports?engagement=unopened",
+  };
+}
+
 export function buildDashboardAttentionItems(
   pipelineCustomers: PipelineCustomer[],
-  purchaseRequests: PurchaseRequestAttentionSummary[]
+  purchaseRequests: PurchaseRequestAttentionSummary[],
+  lockerReminderItems: readonly LockerReminderEngagementItem[] = [],
+  now = new Date()
 ): DashboardAttentionItem[] {
   const newRequests = purchaseRequests.filter(
     (request) => toCanonicalPurchaseRequestStatus(request.status) === "new_request"
@@ -126,5 +172,8 @@ export function buildDashboardAttentionItems(
   return [
     ...newRequests.map(buildPurchaseRequestAttentionItem),
     ...pipelineItems,
+    ...lockerReminderItems
+      .filter((item) => item.reminderEligible)
+      .map((item) => buildLockerReminderAttentionItem(item, now)),
   ];
 }

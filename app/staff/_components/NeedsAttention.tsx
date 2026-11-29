@@ -1,6 +1,6 @@
 import React from "react";
 import AttentionCard from "@/app/_components/cards/AttentionCard";
-import type { CustomerNextActionId } from "@/lib/pipeline/next-action";
+import type { DashboardAttentionActionId } from "@/lib/pipeline/dashboard-attention";
 import {
   IconClipboardCheck,
   IconClock,
@@ -14,13 +14,13 @@ export interface AttentionItem {
   customerName: string;
   context: string;
   reason: string;
-  actionId: CustomerNextActionId;
+  actionId: DashboardAttentionActionId;
   actionLabel?: string;
   href?: string;
 }
 
 const ACTION_PRESENTATION: Record<
-  CustomerNextActionId,
+  DashboardAttentionActionId,
   { icon: React.ReactNode }
 > = {
   "review-purchase-interest": {
@@ -31,6 +31,9 @@ const ACTION_PRESENTATION: Record<
   },
   "send-swing-locker": {
     icon: <IconSend className="h-5 w-5" />,
+  },
+  "locker-follow-up": {
+    icon: <IconClock className="h-5 w-5" />,
   },
   "await-customer-engagement": {
     icon: <IconClock className="h-5 w-5" />,

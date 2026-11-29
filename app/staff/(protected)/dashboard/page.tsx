@@ -65,7 +65,9 @@ export default async function StaffDashboardPage() {
   const pipelineCustomers = pipelineResult.customers;
   const attentionItems = buildDashboardAttentionItems(
     pipelineCustomers,
-    newPurchaseRequests
+    newPurchaseRequests,
+    lockerEngagement.items,
+    lockerEngagement.now
   );
 
   return (
