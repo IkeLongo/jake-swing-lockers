@@ -10,7 +10,7 @@ import {
 const LOCKER_VIEW_TRACKING_MIGRATION =
   "20261129120000_add_locker_first_viewed_at";
 
-export async function getLockerEngagementData(now = new Date()) {
+export async function getLockerTrackingStartedAt(): Promise<Date> {
   const migrations = await db.$queryRaw<
     Array<{ trackingStartedAt: Date | null }>
   >`
@@ -27,6 +27,11 @@ export async function getLockerEngagementData(now = new Date()) {
     );
   }
 
+  return trackingStartedAt;
+}
+
+export async function getLockerEngagementData(now = new Date()) {
+  const trackingStartedAt = await getLockerTrackingStartedAt();
   const { start: windowStart } = getLockerEngagementWindow(
     now,
     trackingStartedAt,
