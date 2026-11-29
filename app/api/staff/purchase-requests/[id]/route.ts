@@ -12,10 +12,7 @@ import {
   updatePurchaseRequestStatus,
 } from "@/lib/queries/purchase-requests";
 import { deliverPurchaseRequestEmails } from "@/lib/ghl/deliverPurchaseRequestEmails";
-import {
-  isPurchaseRequestLockedStatus,
-  toCanonicalPurchaseRequestStatus,
-} from "@/lib/purchase-request-status";
+import { isPurchaseRequestLockedStatus } from "@/lib/purchase-request-status";
 import { parsePurchaseRequestEditPayload } from "@/lib/validations/purchase-request-edit";
 import { drainPurchaseRequestOpportunityValue } from "@/lib/ghl/purchaseRequestOpportunityValue";
 
@@ -39,7 +36,9 @@ async function syncOpportunityValue(id: number, opportunityId: string | null): P
   }
 }
 
-async function syncPurchaseRequestOpportunityStage(id: number): Promise<string[]> {
+async function syncPurchaseRequestOpportunityStage(
+  id: number
+): Promise<string[]> {
   const warnings: string[] = [];
   try {
     const request = await db.purchaseRequest.findUnique({
@@ -105,25 +104,15 @@ async function syncPurchaseRequestOpportunityStage(id: number): Promise<string[]
       );
     }
 
-    const canonicalStatus = toCanonicalPurchaseRequestStatus(request.status);
-    const outcomeDeferred =
-      canonicalStatus === "purchased" || canonicalStatus === "closed_lost";
     await db.purchaseRequest.update({
       where: { id },
       data: {
         ghlOpportunityId: opportunityId,
-        ghlSyncStatus: outcomeDeferred ? "deferred" : "synced",
+        ghlSyncStatus: "synced",
         ghlLastSyncedAt: new Date(),
-        ghlSyncError: outcomeDeferred
-          ? "Automatic opportunity outcomes are temporarily suppressed until an opportunity-level keep-active override is available."
-          : null,
+        ghlSyncError: null,
       },
     });
-    if (outcomeDeferred) {
-      warnings.push(
-        "Purchase request saved; automatic GHL opportunity outcomes are deferred until the keep-active override is supported."
-      );
-    }
   } catch (syncErr) {
     const message = syncErr instanceof Error ? syncErr.message : String(syncErr);
     console.warn(
@@ -238,7 +227,9 @@ export async function PATCH(
   }
 
   if (parsed.data.status) {
-    warnings.push(...await syncPurchaseRequestOpportunityStage(id));
+    warnings.push(
+      ...(await syncPurchaseRequestOpportunityStage(id))
+    );
   }
   warnings.push(...await syncOpportunityValue(id, replacement.opportunityId));
 

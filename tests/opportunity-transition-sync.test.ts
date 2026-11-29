@@ -268,7 +268,7 @@ test("outstanding, absent, and unknown opportunity facts fail safe without closi
   assert.deepEqual(unknown.writes, []);
 });
 
-test("staff update wrapper suppresses closure until a persisted override is supported", async () => {
+test("staff update wrapper closes an opportunity after all requests are resolved", async () => {
   const h = harness(opportunity({ pipelineStageId: "considering" }));
   h.setPurchaseRequestStatuses(["purchased"]);
   const result = await purchaseSyncModule.syncUpdatedPurchaseRequestOpportunity(
@@ -282,11 +282,14 @@ test("staff update wrapper suppresses closure until a persisted override is supp
     h.dependencies
   );
 
-  assert.equal(result.status, "no-op");
-  if (result.status === "no-op") {
-    assert.match(result.decision.reason, /staff override prevents/);
+  assert.equal(result.status, "transitioned");
+  if (result.status === "transitioned" && result.decision.type === "transition") {
+    assert.equal(result.decision.target.stageKey, "purchased");
+    assert.equal(result.decision.target.status, "won");
   }
-  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.writes, [
+    { pipelineStageId: "purchased", status: "won" },
+  ]);
 });
 
 test("access advances Demo Submitted, then avoids a redundant resend PUT", async () => {

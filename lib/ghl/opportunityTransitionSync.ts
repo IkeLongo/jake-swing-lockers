@@ -28,7 +28,6 @@ export interface OpportunityTransitionSyncInput {
   event: OpportunityTransitionEvent;
   expectedGolfClientId?: number;
   purchaseRequestId?: number;
-  staffOverride?: boolean;
   name?: string;
 }
 
@@ -91,7 +90,6 @@ function messageFor(
     ...(input.purchaseRequestId !== undefined
       ? { purchaseRequestId: input.purchaseRequestId }
       : {}),
-    ...(input.staffOverride ? { staffOverride: true } : {}),
     reason,
   });
 }
@@ -200,7 +198,6 @@ export async function synchronizeOpportunityTransition(
       event: input.event,
       stageIds: configuration.stageIds,
       purchaseRequestStatuses,
-      staffOverride: input.staffOverride,
     });
     const decisionRefusal = refusalReason(decision);
     if (decisionRefusal) {
@@ -391,7 +388,6 @@ export function createOpportunityTransitionSyncDependencies(
               ...(input.purchaseRequestId !== undefined
                 ? { purchaseRequestId: input.purchaseRequestId }
                 : {}),
-              ...(input.staffOverride ? { staffOverride: true } : {}),
             }),
           },
         });

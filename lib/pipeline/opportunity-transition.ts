@@ -31,7 +31,6 @@ export interface OpportunityTransitionInput {
   event: OpportunityTransitionEvent;
   stageIds: OpportunityStageIds;
   purchaseRequestStatuses?: readonly string[] | null;
-  staffOverride?: boolean;
 }
 
 export interface OpportunityTransitionTarget {
@@ -176,13 +175,6 @@ function resolvePurchaseOutcome(
     return noOp(
       current,
       "An unresolved purchase request prevents an opportunity outcome."
-    );
-  }
-
-  if (input.staffOverride) {
-    return noOp(
-      current,
-      "The staff override prevents automatic opportunity outcomes."
     );
   }
 

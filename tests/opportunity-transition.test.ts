@@ -44,7 +44,6 @@ function decide(
   options: {
     stageIds?: OpportunityStageIds;
     purchaseRequestStatuses?: readonly string[] | null;
-    staffOverride?: boolean;
   } = {}
 ) {
   return resolveOpportunityTransition({
@@ -52,7 +51,6 @@ function decide(
     event,
     stageIds: options.stageIds ?? stageIds,
     purchaseRequestStatuses: options.purchaseRequestStatuses,
-    staffOverride: options.staffOverride,
   });
 }
 
@@ -214,23 +212,13 @@ test("all Closed Lost requests choose Closed - No Purchase with lost status", ()
   }
 });
 
-test("no requests and an explicit staff override prevent automatic outcomes", () => {
+test("no purchase requests preserve the current opportunity stage", () => {
   const noRequests = decide(
     { type: "purchase-request-status-updated" },
     "considering-purchase",
     { purchaseRequestStatuses: [] }
   );
   assert.equal(noRequests.type, "no-op");
-
-  const overridden = decide(
-    { type: "purchase-request-status-updated" },
-    "considering-purchase",
-    {
-      purchaseRequestStatuses: ["purchased"],
-      staffOverride: true,
-    }
-  );
-  assert.equal(overridden.type, "no-op");
 });
 
 test("missing and ambiguous target configuration is refused", () => {
