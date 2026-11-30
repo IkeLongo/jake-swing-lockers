@@ -80,6 +80,7 @@ export function createCustomerSyncTestClient(
     connectionLimit: 5,
     connectTimeout: 30_000,
     acquireTimeout: 45_000,
+    allowPublicKeyRetrieval: true,
   });
 
   return new PrismaClient({ adapter });
