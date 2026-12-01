@@ -1,5 +1,5 @@
 -- AlterTable
-ALTER TABLE `demosession` ADD COLUMN `assignedStaffUserId` INTEGER NULL;
+ALTER TABLE `DemoSession` ADD COLUMN `assignedStaffUserId` INTEGER NULL;
 
 -- CreateIndex
 CREATE INDEX `DemoSession_assignedStaffUserId_idx` ON `DemoSession`(`assignedStaffUserId`);
