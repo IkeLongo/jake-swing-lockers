@@ -1,7 +1,8 @@
 import {
-  getOpportunityById,
+  getOpportunityByIdStrict,
   getOpportunityPipelines,
 } from "@/lib/ghl/opportunities";
+import { GhlApiError } from "@/lib/ghl/client";
 import {
   classifyGhlOpportunity,
   type OpportunityActivity,
@@ -24,6 +25,7 @@ export interface OpportunityMetadata {
 export interface OpportunityMetadataResult {
   byOpportunityId: Record<string, OpportunityMetadata>;
   retrievalComplete: boolean;
+  missingOpportunityCount: number;
 }
 
 export async function getOpportunityMetadataByIds(
@@ -31,7 +33,7 @@ export async function getOpportunityMetadataByIds(
 ): Promise<OpportunityMetadataResult> {
   const uniqueIds = [...new Set(opportunityIds.filter(Boolean))];
   if (uniqueIds.length === 0) {
-    return { byOpportunityId: {}, retrievalComplete: true };
+    return { byOpportunityId: {}, retrievalComplete: true, missingOpportunityCount: 0 };
   }
 
   const [pipelinesResult, opportunities] = await Promise.all([
@@ -44,24 +46,36 @@ export async function getOpportunityMetadataByIds(
         return null;
       }),
     Promise.all(
-      uniqueIds.map(async (opportunityId) => ({
-        opportunityId,
-        opportunity: await getOpportunityById(opportunityId),
-      }))
+      uniqueIds.map(async (opportunityId) => {
+        try {
+          const opportunity = await getOpportunityByIdStrict(opportunityId);
+          if (opportunity.id !== opportunityId) {
+            throw new Error("GHL returned a different opportunity.");
+          }
+          return { opportunityId, opportunity, missing: false };
+        } catch (error: unknown) {
+          const missing = error instanceof GhlApiError && error.status === 404;
+          console.warn(
+            missing
+              ? "[getOpportunityMetadataByIds] GHL opportunity not found"
+              : "[getOpportunityMetadataByIds] GHL opportunity unavailable",
+            { opportunityId, errorType: error instanceof Error ? error.name : "UnknownError" }
+          );
+          return { opportunityId, opportunity: null, missing };
+        }
+      })
     ),
   ]);
 
   const pipelines = pipelinesResult ?? [];
   const byOpportunityId: Record<string, OpportunityMetadata> = {};
   let retrievalComplete = pipelinesResult !== null;
+  let missingOpportunityCount = 0;
 
-  for (const { opportunityId, opportunity } of opportunities) {
+  for (const { opportunityId, opportunity, missing } of opportunities) {
     if (!opportunity) {
-      console.warn(
-        "[getOpportunityMetadataByIds] GHL opportunity unavailable",
-        { opportunityId }
-      );
-      retrievalComplete = false;
+      if (missing) missingOpportunityCount += 1;
+      else retrievalComplete = false;
       byOpportunityId[opportunityId] = {
         opportunityId,
         opportunityName: null,
@@ -101,5 +115,5 @@ export async function getOpportunityMetadataByIds(
     };
   }
 
-  return { byOpportunityId, retrievalComplete };
+  return { byOpportunityId, retrievalComplete, missingOpportunityCount };
 }

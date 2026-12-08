@@ -83,6 +83,7 @@ export default async function StaffDashboardPage() {
             ? "Mapped opportunities linked to local fittings"
             : "GHL retrieval unavailable or incomplete"
         }
+        missingOpportunityCount={pipelineResult.missingOpportunityCount}
         needsReview={needsReviewCount}
         openPurchaseRequests={purchaseRequestStats.openRequestCount}
         newPurchaseRequests={purchaseRequestStats.newRequestCount}

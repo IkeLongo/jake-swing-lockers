@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  IconArrowRight,
   IconFileSpreadsheet,
   IconUpload,
   IconX,
@@ -93,7 +94,7 @@ export default function UploadForm({ trackManOnly = false }: Props) {
 
   const isUploading = state.phase === "uploading";
   const acceptedTypes = trackManOnly ? ".xlsx,.xls" : ACCEPTED;
-  const uploadLabel = trackManOnly ? "Upload TrackMan Session" : "Upload and parse";
+  const uploadLabel = trackManOnly ? "Continue" : "Upload and parse";
 
   return (
     <form onSubmit={handleSubmit} noValidate className="rounded-xl border border-border bg-card p-4 shadow-xs sm:p-6">
@@ -203,8 +204,9 @@ export default function UploadForm({ trackManOnly = false }: Props) {
           disabled={isUploading || !selectedFile}
           className="inline-flex min-w-48 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 font-body"
         >
-          <IconUpload className="h-4 w-4" aria-hidden />
+          {!trackManOnly && <IconUpload className="h-4 w-4" aria-hidden />}
           {isUploading ? "Uploading TrackMan Session…" : uploadLabel}
+          {trackManOnly && <IconArrowRight className="h-4 w-4" aria-hidden />}
         </button>
       </div>
     </form>

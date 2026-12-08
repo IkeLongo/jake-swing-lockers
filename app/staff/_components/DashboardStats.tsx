@@ -11,6 +11,7 @@ import type { LockerEngagementStats } from "@/lib/locker-engagement";
 export interface DashboardStatsProps {
   activeOpportunities: number | null;
   activeOpportunitiesDescription: string;
+  missingOpportunityCount: number;
   needsReview: number;
   openPurchaseRequests: number;
   newPurchaseRequests: number;
@@ -21,6 +22,7 @@ export interface DashboardStatsProps {
 export default function DashboardStats({
   activeOpportunities,
   activeOpportunitiesDescription,
+  missingOpportunityCount,
   needsReview,
   openPurchaseRequests,
   newPurchaseRequests,
@@ -32,7 +34,11 @@ export default function DashboardStats({
       <StatCard
         label="Active Opportunities"
         value={activeOpportunities ?? "—"}
-        description={activeOpportunitiesDescription}
+        description={
+          missingOpportunityCount > 0
+            ? `${activeOpportunitiesDescription}. ${missingOpportunityCount} missing GHL ${missingOpportunityCount === 1 ? "opportunity" : "opportunities"} excluded.`
+            : activeOpportunitiesDescription
+        }
         icon={<IconUsers className="h-5 w-5" />}
         href="/staff/imports?opportunity=active"
       />

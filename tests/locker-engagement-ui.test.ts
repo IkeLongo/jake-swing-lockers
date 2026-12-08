@@ -18,6 +18,7 @@ test("dashboard open-rate card shows the 30-day label and links to unopened fitt
     createElement(DashboardStats, {
       activeOpportunities: 2,
       activeOpportunitiesDescription: "Mapped opportunities",
+      missingOpportunityCount: 0,
       needsReview: 1,
       openPurchaseRequests: 3,
       newPurchaseRequests: 2,
@@ -43,6 +44,7 @@ test("dashboard open-rate card keeps the empty-cohort value and 30-day label", (
     createElement(DashboardStats, {
       activeOpportunities: 0,
       activeOpportunitiesDescription: "Mapped opportunities",
+      missingOpportunityCount: 0,
       needsReview: 0,
       openPurchaseRequests: 0,
       newPurchaseRequests: 0,
@@ -59,6 +61,37 @@ test("dashboard open-rate card keeps the empty-cohort value and 30-day label", (
   assert.match(markup, /Last 30 Days/);
   assert.doesNotMatch(markup, /No eligible fittings/);
   assert.match(markup, /href="\/staff\/imports\?engagement=unopened"/);
+});
+
+test("dashboard warns about excluded missing opportunities without hiding retrieval failures", () => {
+  const props = {
+    activeOpportunities: 2,
+    activeOpportunitiesDescription: "Mapped opportunities",
+    missingOpportunityCount: 1,
+    needsReview: 0,
+    openPurchaseRequests: 0,
+    newPurchaseRequests: 0,
+    inProgressPurchaseRequests: 0,
+    lockerEngagement: {
+      openRatePercent: null,
+      openedCount: 0,
+      eligibleCount: 0,
+      unopenedCount: 0,
+    },
+  };
+  const complete = renderToStaticMarkup(createElement(DashboardStats, props));
+  assert.match(complete, /1 missing GHL opportunity excluded/);
+  assert.match(complete, />2<\/div>/);
+
+  const incomplete = renderToStaticMarkup(createElement(DashboardStats, {
+    ...props,
+    activeOpportunities: null,
+    activeOpportunitiesDescription: "GHL retrieval unavailable or incomplete",
+    missingOpportunityCount: 2,
+  }));
+  assert.match(incomplete, /GHL retrieval unavailable or incomplete/);
+  assert.match(incomplete, /2 missing GHL opportunities excluded/);
+  assert.match(incomplete, />—<\/div>/);
 });
 
 const appRouter = {

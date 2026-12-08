@@ -10,6 +10,7 @@ import { isPurchaseRequestEditableStatus } from "@/lib/purchase-request-status";
 export interface PipelineCustomersResult {
   customers: PipelineCustomer[];
   retrievalComplete: boolean;
+  missingOpportunityCount: number;
 }
 
 /**
@@ -89,7 +90,7 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
   });
 
   if (sessions.length === 0) {
-    return { customers: [], retrievalComplete: true };
+    return { customers: [], retrievalComplete: true, missingOpportunityCount: 0 };
   }
 
   // 2. Group DemoSessions by ghlOpportunityId
@@ -237,5 +238,9 @@ export async function getPipelineCustomers(): Promise<PipelineCustomersResult> {
     });
   }
 
-  return { customers, retrievalComplete };
+  return {
+    customers,
+    retrievalComplete,
+    missingOpportunityCount: opportunityMetadata.missingOpportunityCount,
+  };
 }

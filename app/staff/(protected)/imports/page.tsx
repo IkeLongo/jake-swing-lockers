@@ -356,10 +356,6 @@ export default async function StaffImportsPage({
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground font-subheading uppercase tracking-wide">
             Fittings in Progress ({reviewItemCount})
           </h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            Includes linked sessions, unlinked reviewable imports, and fittings
-            requiring re-finalization.
-          </p>
           <FittingReviewItemsTable
             sessions={reviewItems.sessions}
             unlinkedImports={reviewItems.unlinkedImports}

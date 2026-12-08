@@ -55,6 +55,8 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
   ];
   const fetchCalls = new Map<string, number>();
   const failedOpportunityIds = new Set<string>();
+  const responseStatusByOpportunityId = new Map<string, number>();
+  const malformedOpportunityIds = new Set<string>();
   const stageByOpportunityId = new Map<string, string>();
   let pipelineCatalogRequests = 0;
   let failPipelineCatalog = false;
@@ -109,6 +111,13 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     if (failedOpportunityIds.has(opportunityId)) {
       throw new Error("GHL unavailable");
     }
+    const responseStatus = responseStatusByOpportunityId.get(opportunityId);
+    if (responseStatus !== undefined) {
+      return new Response("GHL error", { status: responseStatus });
+    }
+    if (malformedOpportunityIds.has(opportunityId)) {
+      return Response.json({ opportunity: null });
+    }
 
     return new Response(
       JSON.stringify({
@@ -132,6 +141,7 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
 
     const grouped = await getPipelineCustomers();
     assert.equal(grouped.retrievalComplete, true);
+    assert.equal(grouped.missingOpportunityCount, 0);
     assert.deepEqual(
       grouped.customers.map((customer) => customer.id),
       ["opp-a", "opp-b"]
@@ -145,7 +155,26 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
     assert.deepEqual(genuineZero, {
       customers: [],
       retrievalComplete: true,
+      missingOpportunityCount: 0,
     });
+
+    sessions = [
+      createSession(8, "opp-ok"),
+      createSession(9, "opp-missing"),
+      createSession(10, "opp-missing"),
+    ];
+    responseStatusByOpportunityId.set("opp-missing", 404);
+    const missing = await getPipelineCustomers();
+    assert.equal(missing.retrievalComplete, true);
+    assert.equal(missing.missingOpportunityCount, 1);
+    assert.deepEqual(missing.customers.map((customer) => customer.id), ["opp-ok"]);
+    assert.equal(fetchCalls.get("opp-missing"), 1);
+
+    sessions = [createSession(11, "opp-missing")];
+    const onlyMissing = await getPipelineCustomers();
+    assert.equal(onlyMissing.retrievalComplete, true);
+    assert.equal(onlyMissing.missingOpportunityCount, 1);
+    assert.equal(onlyMissing.customers.length, 0);
 
     sessions = [createSession(4, "opp-closed")];
     stageByOpportunityId.set("opp-closed", "stage-unmapped");
@@ -161,6 +190,20 @@ test("pipeline count uses distinct mapped opportunities and reports incomplete G
       incomplete.customers.map((customer) => customer.id),
       ["opp-ok"]
     );
+
+    sessions = [createSession(12, "opp-missing"), createSession(13, "opp-failure")];
+    for (const status of [400, 401, 403, 429, 500, 503]) {
+      responseStatusByOpportunityId.set("opp-failure", status);
+      const failure = await getPipelineCustomers();
+      assert.equal(failure.retrievalComplete, false, `HTTP ${status}`);
+      assert.equal(failure.missingOpportunityCount, 1, `HTTP ${status}`);
+    }
+
+    responseStatusByOpportunityId.delete("opp-failure");
+    malformedOpportunityIds.add("opp-failure");
+    const malformed = await getPipelineCustomers();
+    assert.equal(malformed.retrievalComplete, false);
+    assert.equal(malformed.missingOpportunityCount, 1);
 
     sessions = [createSession(7, "opp-catalog-failed")];
     failPipelineCatalog = true;
