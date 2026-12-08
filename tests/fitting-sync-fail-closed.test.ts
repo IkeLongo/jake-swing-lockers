@@ -5,7 +5,7 @@ import { Prisma } from "../app/generated/prisma/client";
 import { signStaffSessionToken } from "../lib/auth/session";
 import { computeApprovalSignature, resolveBatchLocalIdentity, type GhlReviewSnapshot } from "../lib/imports/ghl-contact-approval";
 
-test("legacy and staged entry points keep uncertain claims and release safe outcomes", async () => {
+test("legacy and staged entry points keep uncertain claims and release safe outcomes", async (t) => {
   const originalPrisma = Object.getOwnPropertyDescriptor(globalThis, "prisma");
   const originalFetch = globalThis.fetch;
   const keys = [
@@ -43,7 +43,8 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     salesRep: null, currentClub: null, ghlOpportunityId: null as string | null,
     ghlSyncStatus: null as string | null, ghlSyncError: null as string | null,
     ghlSyncState: null as unknown, ghlLockerReadyTagAddedAt: null as Date | null,
-    clubTests: [], importBatches: [] as { id: number; status: string; createdAt: Date }[], client,
+    updatedAt: new Date(), clubTests: [],
+    importBatches: [] as { id: number; status: string; createdAt: Date }[], client,
   };
   const snapshot: GhlReviewSnapshot = {
     v: 1, discoverySignature: "a".repeat(64), incomplete: false,
@@ -65,13 +66,16 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   let failLegacyLoad = false;
   let failStagedLoad = false;
   let failSyncedOnce = false;
+  let advanceCustomerVersion = false;
+  let loseCustomerCompletion = false;
   let siblingState: unknown = null;
   let workerState: null | {
     workStatus: string; desiredVersion: number; syncedVersion: number;
-    claimedVersion: null; claimToken: null; leaseExpiresAt: null;
+    claimedVersion: number | null; claimToken: string | null; leaseExpiresAt: Date | null;
     creationAttemptId: null; creationAttemptVersion: null;
     creationAttemptStatus: null; creationAttemptedAt: null;
-    retryDue: null; leaseValid: null;
+    retryDue: number | null; leaseValid: number | null;
+    contactVerificationStatus?: string; verifiedGhlLocationId?: string;
   } = null;
   const fake = {
     async $transaction<T>(fn: (tx: object) => Promise<T>): Promise<T> { return fn(this); },
@@ -81,14 +85,46 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
       },
     },
     async $queryRaw(strings: TemplateStringsArray) {
-      if (strings.join("?").includes("FROM GolfClientSyncState")) return workerState ? [workerState] : [];
-      if (strings.join("?").includes("SELECT id, ghlSyncState")) {
+      const query = strings.join("?");
+      if (query.includes("FROM GolfClientSyncState")) {
+        if (query.includes("WHERE workStatus")) {
+          return workerState?.workStatus === "pending" ? [{ golfClientId: 3 }] : [];
+        }
+        return workerState ? [workerState] : [];
+      }
+      if (query.includes("SELECT id, ghlSyncState")) {
         return [
           { id: 7, ghlSyncState: structuredClone(session.ghlSyncState) },
           { id: 8, ghlSyncState: structuredClone(siblingState) },
         ];
       }
       return [{ id: 7 }];
+    },
+    async $executeRaw(strings: TemplateStringsArray, ...values: (string | number)[]) {
+      const query = strings.join("?");
+      assert.ok(workerState);
+      if (query.includes("attemptCount = attemptCount + 1")) {
+        Object.assign(workerState, {
+          workStatus: "processing", claimToken: values[0],
+          claimedVersion: workerState.desiredVersion, leaseExpiresAt: new Date(), leaseValid: 1,
+        });
+      } else if (query.includes("contactVerificationStatus = 'verified'")) {
+        Object.assign(workerState, {
+          contactVerificationStatus: "verified", verifiedGhlLocationId: values[0],
+        });
+      } else if (query.includes("SET syncedVersion")) {
+        if (loseCustomerCompletion) return 0;
+        Object.assign(workerState, {
+          syncedVersion: workerState.claimedVersion,
+          workStatus: workerState.desiredVersion > workerState.claimedVersion! ? "pending" : "synced",
+          claimToken: null, claimedVersion: null, leaseExpiresAt: null, leaseValid: null,
+        });
+      } else if (query.includes("SET lastAttemptAt")) {
+        return 1;
+      } else {
+        throw new Error(`Unexpected worker query: ${query}`);
+      }
+      return 1;
     },
     demoSession: {
       async findUniqueOrThrow() {
@@ -107,14 +143,28 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
         Object.assign(session, data);
         if (data.ghlSyncState === Prisma.DbNull) session.ghlSyncState = null;
       },
+      async findMany() {
+        return workerState?.workStatus === "synced" &&
+          workerState.contactVerificationStatus === "verified" &&
+          session.ghlSyncStatus === "failed" && session.importBatches.length === 1
+          ? [{ id: session.id, updatedAt: session.updatedAt, importBatches: [{ id: 1 }] }]
+          : [];
+      },
+      async updateMany({ data }: { data: { updatedAt: Date } }) {
+        session.updatedAt = data.updatedAt;
+        return { count: 1 };
+      },
     },
     golfClient: {
       async findMany() { return []; },
       async findUnique(args: { select?: { firstName?: boolean } }) {
         return args.select?.firstName ? client : { id: 3 };
       },
-      async findUniqueOrThrow() { return { ghlContactCreationState: client.ghlContactCreationState }; },
+      async findUniqueOrThrow() { return client; },
       async update() {},
+    },
+    golfClientSyncState: {
+      async findUniqueOrThrow() { return workerState; },
     },
     importBatch: {
       async findUnique({ select }: { select: { parserMode?: boolean } }) {
@@ -138,6 +188,11 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     if (url.pathname === "/contacts/lookup") return Response.json({ contacts: [contact] });
     if (url.pathname === "/contacts/contact" && method === "GET") {
       if (mode === "contact-unavailable") return Response.json({ error: "unavailable" }, { status: 503 });
+      if (advanceCustomerVersion) {
+        assert.ok(workerState);
+        workerState.desiredVersion++;
+        advanceCustomerVersion = false;
+      }
       contactStarted?.();
       if (contactGate) await contactGate;
       return Response.json({ contact });
@@ -349,10 +404,85 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   const { db } = await import("../lib/db");
   const { runClaimedStagedFittingSync } = await import("../lib/ghl/runClaimedStagedFittingSync");
   const { runPendingFittingSyncBatch } = await import("../lib/ghl/runPendingFittingSyncBatch");
+  const { runCustomerContactSyncBatch } = await import("../lib/ghl/runCustomerContactSyncBatch");
+  const { processCustomerContactSync } = await import("../lib/ghl/customerContactSyncProcessor");
   const recover = () => runClaimedStagedFittingSync(db, 1, 7, { recovery: true, requestTimeoutMs: 5_000 });
   Object.assign(workerState, {
     contactVerificationStatus: "verified", verifiedGhlLocationId: "location",
   });
+
+  const existingNote = { status: "created", opportunityId: "opp", noteId: "note" };
+  await t.test("a not-yet-due customer retry releases the fitting claim without a remote write", async () => {
+    reset();
+    session.ghlSyncState = { version: 1, fittingNote: existingNote };
+    session.ghlOpportunityId = "opp";
+    Object.assign(workerState, {
+      workStatus: "retryable_failed", retryDue: 0, desiredVersion: 1, syncedVersion: 0,
+    });
+    const result = await syncGolfDemoToGHL(7);
+    assert.equal(result.error, "Customer contact sync is unavailable.");
+    assert.equal(result.requiresReconciliation, undefined);
+    assert.deepEqual(session.ghlSyncState, { version: 1, fittingNote: existingNote });
+    assert.equal(calls.length, 0);
+  });
+  await t.test("a no-write customer deferral releases the fitting for automatic recovery", async () => {
+    reset();
+    session.ghlSyncState = { version: 1, fittingNote: existingNote };
+    session.ghlOpportunityId = "opp";
+    session.ghlLockerReadyTagAddedAt = new Date();
+    session.importBatches = [{ id: 1, status: "finalized", createdAt: new Date() }];
+    Object.assign(workerState, {
+      workStatus: "pending", desiredVersion: 1, syncedVersion: 0,
+      contactVerificationStatus: "unverified", verifiedGhlLocationId: undefined,
+    });
+    advanceCustomerVersion = true;
+    const deferred = await syncGolfDemoToGHL(7);
+    assert.equal(deferred.error, "Customer contact sync is unavailable.");
+    assert.equal(deferred.requiresReconciliation, undefined);
+    assert.equal(workerState.workStatus, "pending");
+    assert.equal(workerState.desiredVersion, 2);
+    assert.deepEqual(session.ghlSyncState, { version: 1, fittingNote: existingNote });
+    assert.equal(calls.some((call) => call.startsWith("PUT ") || call.startsWith("POST ")), false);
+
+    const customerRecovery = await runCustomerContactSyncBatch(1);
+    assert.equal(customerRecovery.summary.succeeded, 1);
+    assert.equal(workerState.workStatus, "synced");
+    assert.equal(workerState.syncedVersion, 2);
+    assert.equal(workerState.contactVerificationStatus, "verified");
+    const fittingRecovery = await runPendingFittingSyncBatch({ stopStartingAfterMs: 1000 });
+    assert.equal(fittingRecovery.succeeded, 1);
+    assert.equal(session.ghlSyncStatus, "synced");
+    assert.equal(client.ghlContactId, "contact");
+    assert.equal(session.ghlOpportunityId, "opp");
+    assert.deepEqual(session.ghlSyncState, { version: 1, fittingNote: existingNote });
+    assert.equal(calls.filter((call) => call.startsWith("POST ")).length, 0);
+  });
+  await t.test("an unavailable customer result after a remote write retains the fitting claim", async () => {
+    reset();
+    session.ghlSyncState = { version: 1, fittingNote: existingNote };
+    session.ghlOpportunityId = "opp";
+    Object.assign(workerState, {
+      workStatus: "pending", desiredVersion: 1, syncedVersion: 0,
+      claimedVersion: null, claimToken: null, leaseExpiresAt: null, leaseValid: null,
+    });
+    loseCustomerCompletion = true;
+    const lostClaim = await syncGolfDemoToGHL(7);
+    assert.equal(lostClaim.requiresReconciliation, true);
+    assert.equal(calls.filter((call) => call === "PUT /contacts/contact").length, 1);
+    assert.ok((session.ghlSyncState as { fittingClaim?: unknown }).fittingClaim);
+    const blockedCustomer = await processCustomerContactSync(3);
+    assert.equal(blockedCustomer.status, "unavailable");
+    if (blockedCustomer.status === "unavailable") assert.match(blockedCustomer.message!, /fitting sync/i);
+    assert.equal((await recover()).status, "blocked");
+    assert.equal(calls.filter((call) => call.startsWith("POST ")).length, 0);
+  });
+  loseCustomerCompletion = false;
+  Object.assign(workerState, {
+    workStatus: "synced", desiredVersion: 1, syncedVersion: 1,
+    claimedVersion: null, claimToken: null, leaseExpiresAt: null, leaseValid: null,
+    contactVerificationStatus: "verified", verifiedGhlLocationId: "location",
+  });
+  session.importBatches = [];
 
   reset();
   Object.assign(client, { ghlContactId: null });

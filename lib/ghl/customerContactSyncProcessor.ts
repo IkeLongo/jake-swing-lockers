@@ -57,9 +57,10 @@ export interface CustomerContactRecord extends CustomerContactIdentity {
 export type CustomerContactSyncResult =
   | { status: "disabled" }
   | {
-      status: "needs_review" | "unavailable" | "needs_reconciliation";
+      status: "needs_review" | "needs_reconciliation";
       message?: string;
     }
+  | { status: "unavailable"; message?: string; retrySafety?: "no_remote_write" }
   | { status: "retry_scheduled"; message: string; retrySafety?: Extract<CustomerSyncFailure, { kind: "retryable" }>["retrySafety"] }
   | { status: "synced"; contactId: string };
 
@@ -296,7 +297,7 @@ async function verifyLinkedContact(
   claim: CustomerSyncClaim,
   customer: CustomerContactRecord,
   match: Extract<GhlContactMatchResult, { status: "matched" }>,
-): Promise<"ready" | "deferred" | CustomerContactSyncResult> {
+): Promise<"ready" | CustomerContactSyncResult> {
   if (!match.contact.locationVerified) {
     return failClaim(services, claim, {
       kind: "review",
@@ -316,7 +317,7 @@ async function verifyLinkedContact(
   if (link.status === "version_changed") {
     const completed = await services.complete(claim);
     return completed.status === "applied"
-      ? "deferred"
+      ? { status: "unavailable", retrySafety: "no_remote_write" }
       : { status: "unavailable" };
   }
   if (link.status === "lost_claim") return { status: "unavailable" };
@@ -401,9 +402,7 @@ async function syncClaimedCustomer(
     }
     const linkResult = await verifyLinkedContact(services, claim, customer, match);
     if (linkResult !== "ready") {
-      return linkResult === "deferred"
-        ? { status: "unavailable" }
-        : linkResult;
+      return linkResult;
     }
     contactId = match.contact.id;
   } else {
@@ -416,7 +415,7 @@ async function syncClaimedCustomer(
       if (reservation.reason === "version_changed") {
         const completed = await services.complete(claim);
         return completed.status === "applied"
-          ? { status: "unavailable", message: "A newer customer profile is pending synchronization." }
+          ? { status: "unavailable", retrySafety: "no_remote_write", message: "A newer customer profile is pending synchronization." }
           : { status: "unavailable" };
       }
       return failClaim(services, claim, {
@@ -454,9 +453,7 @@ async function syncClaimedCustomer(
         linkedMatch,
       );
       if (linkResult !== "ready") {
-        return linkResult === "deferred"
-          ? { status: "unavailable" }
-          : linkResult;
+        return linkResult;
       }
       contactId = reservation.contactId;
     } else {
@@ -651,7 +648,7 @@ async function returnVerifiedSyncedContact(
     customer.syncState.desiredVersion !== customer.syncState.syncedVersion ||
     !customer.ghlContactId
   ) {
-    return { status: "unavailable" };
+    return { status: "unavailable", retrySafety: "no_remote_write" };
   }
   try {
     const match = await services.match(customer, customer.ghlContactId);
@@ -667,7 +664,7 @@ async function returnVerifiedSyncedContact(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { status: "unavailable", message };
+    return { status: "unavailable", retrySafety: "no_remote_write", message };
   }
 }
 
@@ -687,7 +684,7 @@ export async function processCustomerContactSync(
   );
   const claimResult = await services.claim(golfClientId);
   if (claimResult.status === "fitting_blocked") {
-    return { status: "unavailable", message: "A fitting sync or unresolved fitting state blocks customer synchronization." };
+    return { status: "unavailable", retrySafety: "no_remote_write", message: "A fitting sync or unresolved fitting state blocks customer synchronization." };
   }
   if (claimResult.status === "needs_reconciliation") {
     return { status: "needs_reconciliation" };

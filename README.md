@@ -73,6 +73,11 @@ or interrupted fitting claims block independent customer sync; an active or
 unreconciled customer worker blocks fitting sync. Reconcile interrupted work
 before resuming either operation.
 
+When a fitting's customer sync confirms it stopped before any remote write, its
+fitting claim is released so pending customer work and eligible fitting recovery can retry.
+Interrupted or uncertain remote operations still retain the claim for review;
+this does not automatically clear claims already left by earlier attempts.
+
 An active staff administrator can invoke one batch from a same-origin browser
 session by sending a JSON POST to `/api/staff/admin/customer-contact-sync`, for
 example:

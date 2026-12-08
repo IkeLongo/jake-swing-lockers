@@ -110,6 +110,7 @@ async function syncGolfDemoClaimed(
       const result = await processCustomerContactSync(client.id, undefined, { sessionId: demoSessionId, token: claim });
       if (result.status !== "synced") {
         uncertain = result.status !== "needs_review" && result.status !== "disabled" &&
+          !(result.status === "unavailable" && result.retrySafety === "no_remote_write") &&
           !(result.status === "retry_scheduled" &&
             (result.retrySafety === "no_remote_write" || result.retrySafety === "definitively_rejected"));
         const detail =

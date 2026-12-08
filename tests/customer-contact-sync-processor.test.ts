@@ -756,7 +756,11 @@ test("a fitting-blocked claim cannot use the already-synced fallback", async () 
   let reads = 0;
   h.services.match = async () => { reads++; return matched("saved"); };
   h.services.loadCustomer = async () => { reads++; return h.customer; };
-  assert.equal((await processCustomerContactSync(7, h.services)).status, "unavailable");
+  assert.deepEqual(await processCustomerContactSync(7, h.services), {
+    status: "unavailable",
+    retrySafety: "no_remote_write",
+    message: "A fitting sync or unresolved fitting state blocks customer synchronization.",
+  });
   assert.equal(reads, 0);
   assert.equal(h.calls.update.length, 0);
   assert.equal(h.calls.create.length, 0);
@@ -782,13 +786,64 @@ test("profile changes during matching preserve the newer version without a stale
     return originalLink(input);
   };
 
-  assert.equal(
-    (await processCustomerContactSync(7, h.services)).status,
-    "unavailable",
-  );
+  assert.deepEqual(await processCustomerContactSync(7, h.services), {
+    status: "unavailable", retrySafety: "no_remote_write",
+  });
   assert.equal(h.calls.update.length, 0);
   assert.equal(h.customer.syncState?.workStatus, "pending");
   assert.equal(h.customer.syncState?.desiredVersion, 2);
+});
+
+test("unclaimed customer work and read-only fallback failures report no remote write", async () => {
+  process.env.GHL_CUSTOMER_CONTACT_SYNC_ENABLED = "true";
+  const pending = harness({ claimUnavailable: true });
+  assert.deepEqual(await processCustomerContactSync(7, pending.services), {
+    status: "unavailable", retrySafety: "no_remote_write",
+  });
+
+  const synced = harness({
+    claimUnavailable: true,
+    customer: {
+      ghlContactId: "saved",
+      syncState: { workStatus: "synced", desiredVersion: 1, syncedVersion: 1 },
+    },
+    match: () => { throw new Error("GHL unavailable"); },
+  });
+  assert.deepEqual(await processCustomerContactSync(7, synced.services), {
+    status: "unavailable", retrySafety: "no_remote_write", message: "GHL unavailable",
+  });
+  assert.equal(synced.calls.update.length, 0);
+  assert.equal(synced.calls.create.length, 0);
+});
+
+test("lost customer claims and version changes after creation remain uncertain", async () => {
+  process.env.GHL_CUSTOMER_CONTACT_SYNC_ENABLED = "true";
+  const lost = harness({ customer: { ghlContactId: "saved" } });
+  lost.services.complete = async () => ({ status: "lost_claim" });
+  assert.deepEqual(await processCustomerContactSync(7, lost.services), { status: "unavailable" });
+  assert.equal(lost.calls.update.length, 1);
+
+  const deferred = harness({ customer: { ghlContactId: "saved" } });
+  deferred.services.link = async () => ({ status: "version_changed" });
+  deferred.services.complete = async () => ({ status: "lost_claim" });
+  assert.deepEqual(await processCustomerContactSync(7, deferred.services), { status: "unavailable" });
+  assert.equal(deferred.calls.update.length, 0);
+
+  const created = harness();
+  created.services.link = async () => ({ status: "version_changed" });
+  assert.deepEqual(await processCustomerContactSync(7, created.services), { status: "unavailable" });
+  assert.equal(created.calls.create.length, 1);
+});
+
+test("a version change before contact creation can be safely deferred", async () => {
+  process.env.GHL_CUSTOMER_CONTACT_SYNC_ENABLED = "true";
+  const h = harness();
+  h.services.reserve = async () => ({ status: "blocked", reason: "version_changed" });
+  assert.deepEqual(await processCustomerContactSync(7, h.services), {
+    status: "unavailable", retrySafety: "no_remote_write",
+    message: "A newer customer profile is pending synchronization.",
+  });
+  assert.equal(h.calls.create.length, 0);
 });
 
 test("a profile changed during the contact update remains pending", async () => {
