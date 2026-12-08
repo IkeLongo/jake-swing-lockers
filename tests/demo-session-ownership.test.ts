@@ -82,24 +82,12 @@ test("draft creation defaults assigned staff to the active creator", async () =>
 
 test("legacy import confirmation defaults ownership to the active creator", async () => {
   const created: { data?: Record<string, unknown> } = {};
-  installPrisma({
-    staffUser: {
-      async findUnique() {
-        return { id: 1, name: "Creator", isActive: true };
-      },
+  const tx = {
+    async $queryRaw() {
+      return [{ id: 4, parserMode: "generic", demoSessionId: null }];
     },
     importBatch: {
-      async findUnique() {
-        return { id: 4, parserMode: "generic", demoSessionId: null };
-      },
-      async update() {
-        return { id: 4 };
-      },
-    },
-    golfClient: {
-      async findUnique() {
-        return { id: 2, firstName: "A", lastName: "Golfer" };
-      },
+      async update() { return { id: 4 }; },
     },
     demoSession: {
       async create({ data }: { data: Record<string, unknown> }) {
@@ -111,6 +99,26 @@ test("legacy import confirmation defaults ownership to the active creator", asyn
           salesRep: "Creator",
           notes: null,
         };
+      },
+    },
+  };
+  installPrisma({
+    async $transaction(fn: (transaction: typeof tx) => Promise<unknown>) {
+      return fn(tx);
+    },
+    staffUser: {
+      async findUnique() {
+        return { id: 1, name: "Creator", isActive: true };
+      },
+    },
+    importBatch: {
+      async findUnique() {
+        return { id: 4, parserMode: "generic", demoSessionId: null };
+      },
+    },
+    golfClient: {
+      async findUnique() {
+        return { id: 2, firstName: "A", lastName: "Golfer" };
       },
     },
   });
@@ -128,6 +136,41 @@ test("legacy import confirmation defaults ownership to the active creator", asyn
   );
   assert.equal(response.status, 200);
   assert.equal(created.data?.assignedStaffUserId, 1);
+});
+
+test("legacy confirmation does not create a fitting if the import was deleted or linked", async () => {
+  let lockedBatch: { id: number; parserMode: string; demoSessionId: number | null } | null = null;
+  let created = 0;
+  const tx = {
+    async $queryRaw(parts: TemplateStringsArray) {
+      assert.match(parts.join("?"), /FROM ImportBatch[\s\S]*FOR UPDATE/);
+      return lockedBatch ? [lockedBatch] : [];
+    },
+    demoSession: { async create() { created++; } },
+    importBatch: { async update() { throw new Error("Unexpected update"); } },
+  };
+  installPrisma({
+    staffUser: { async findUnique() { return { id: 1, name: "Creator", isActive: true }; } },
+    importBatch: { async findUnique() { return { id: 4, parserMode: "generic", demoSessionId: null }; } },
+    golfClient: { async findUnique() { return { id: 2, firstName: "A", lastName: "Golfer" }; } },
+    async $transaction(fn: (transaction: typeof tx) => Promise<unknown>) { return fn(tx); },
+  });
+  const { POST } = await import("../app/api/staff/imports/[id]/confirm/route");
+  const confirm = () => POST(
+    staffRequest("http://localhost/api/staff/imports/4/confirm", "POST", {
+      existingGolfClientId: 2,
+      demoDate: "2026-11-11",
+    }),
+    { params: Promise.resolve({ id: "4" }) },
+  );
+  assert.equal((await confirm()).status, 404);
+  lockedBatch = { id: 4, parserMode: "generic", demoSessionId: 9 };
+  assert.equal((await confirm()).status, 409);
+  lockedBatch = { id: 4, parserMode: "trackman-result", demoSessionId: null };
+  const staged = await confirm();
+  assert.equal(staged.status, 409);
+  assert.equal((await staged.json()).code, "staged_workflow_required");
+  assert.equal(created, 0);
 });
 
 test("active staff can assign and reassign a finalized session without touching fitting state", async () => {

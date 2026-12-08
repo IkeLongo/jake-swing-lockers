@@ -20,6 +20,12 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Fitting History
+
+Staff can delete unlinked imports from Fittings in Progress. This permanently
+removes the uploaded data and review progress, but not the customer. Imports
+linked to a fitting must be deleted through the fitting deletion workflow.
+
 ## Customer contact synchronization
 
 For local opportunity and customer-link testing, set `GHL_OPPORTUNITY_READ_ONLY=true`. Both GHL
@@ -129,6 +135,9 @@ for `new_request`, `reviewing`, `quote_sent`, `purchased`, and `fulfilled`
 requests across all linked sessions. Missing item prices count as zero; if no
 qualifying requests exist, the GHL value is left unchanged. Other status values,
 including legacy `cancelled`, are excluded. Fitting sync does not set the value.
+Deleting a fitting also deletes its eligible purchase requests and recalculates
+the opportunity value when another local fitting remains linked. Purchased
+requests block fitting deletion. GHL contacts and opportunities are not deleted.
 
 Value updates use opportunity-scoped `purchase_request_opportunity_value`
 `GhlSyncEvent` records. A queued event is committed with the request change;

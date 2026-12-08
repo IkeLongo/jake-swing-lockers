@@ -70,9 +70,7 @@ export async function GET(
 
 // ── DELETE /api/staff/imports/[id] ────────────────────────────────────────────
 //
-// Hard-deletes a legacy (orphan) ImportBatch and all its staged data.
-// Only intended for batches where demoSessionId IS NULL — i.e. uploads that
-// predate the client-first session workflow.
+// Hard-deletes an unlinked ImportBatch and all its staged data.
 //
 // Cascade order (respects FK constraints):
 //   1. ImportClubSummary  → references ImportBatch
@@ -98,25 +96,30 @@ export async function DELETE(
     return NextResponse.json({ error: "Invalid batch ID." }, { status: 400 });
   }
 
-  // ── Verify batch exists ──────────────────────────────────────────────────────
-  const batch = await db.importBatch.findUnique({
-    where: { id: batchId },
-    select: { id: true, originalFileName: true, demoSessionId: true },
-  });
-  if (!batch) {
-    return NextResponse.json(
-      { error: "Import batch not found." },
-      { status: 404 },
-    );
-  }
-
   // ── Cascade delete inside a transaction ─────────────────────────────────────
   try {
-    await db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
+      const batches = await tx.$queryRaw<{ id: number; demoSessionId: number | null }[]>`
+        SELECT id, demoSessionId FROM ImportBatch WHERE id = ${batchId} FOR UPDATE
+      `;
+      const batch = batches[0];
+      if (!batch) return "not_found";
+      if (batch.demoSessionId !== null) return "linked";
+
       await tx.importClubSummary.deleteMany({ where: { importBatchId: batchId } });
       await tx.importRow.deleteMany({ where: { importBatchId: batchId } });
       await tx.importBatch.delete({ where: { id: batchId } });
+      return "deleted";
     });
+    if (result === "not_found") {
+      return NextResponse.json({ error: "Import batch not found." }, { status: 404 });
+    }
+    if (result === "linked") {
+      return NextResponse.json(
+        { error: "This import is linked to a fitting. Delete the fitting instead." },
+        { status: 409 },
+      );
+    }
   } catch (err) {
     console.error("[DELETE /api/staff/imports/[id]]", err);
     return NextResponse.json(

@@ -187,34 +187,53 @@ export async function POST(
   // ── Determine sales rep name for the session ─────────────────────────────────
   const salesRep = creator.name ?? null;
 
-  // ── Create DemoSession placeholder ──────────────────────────────────────────
-  const demoSession = await db.demoSession.create({
-    data: {
-      clientId: client.id,
-      assignedStaffUserId: creator.id,
-      lockerToken: randomUUID(),
-      demoDate: demoParsed,
-      salesRep,
-      notes,
-      journeyStage: "demo_completed",
-    },
-    select: {
-      id: true,
-      lockerToken: true,
-      demoDate: true,
-      salesRep: true,
-      notes: true,
-    },
-  });
+  const result = await db.$transaction(async (tx) => {
+    const batches = await tx.$queryRaw<{ id: number; parserMode: string; demoSessionId: number | null }[]>`
+      SELECT id, parserMode, demoSessionId FROM ImportBatch WHERE id = ${batchId} FOR UPDATE
+    `;
+    const lockedBatch = batches[0];
+    if (!lockedBatch) return { status: "not_found" as const };
+    if (lockedBatch.demoSessionId !== null) return { status: "linked" as const };
+    const lockedBlock = getLegacyConfirmBlock(lockedBatch);
+    if (lockedBlock) return { status: "blocked" as const, block: lockedBlock };
 
-  // ── Link ImportBatch to the new DemoSession ──────────────────────────────────
-  await db.importBatch.update({
-    where: { id: batchId },
-    data: {
-      demoSessionId: demoSession.id,
-      status: "approved",
-    },
+    const demoSession = await tx.demoSession.create({
+      data: {
+        clientId: client.id,
+        assignedStaffUserId: creator.id,
+        lockerToken: randomUUID(),
+        demoDate: demoParsed,
+        salesRep,
+        notes,
+        journeyStage: "demo_completed",
+      },
+      select: {
+        id: true,
+        lockerToken: true,
+        demoDate: true,
+        salesRep: true,
+        notes: true,
+      },
+    });
+    await tx.importBatch.update({
+      where: { id: batchId },
+      data: { demoSessionId: demoSession.id, status: "approved" },
+    });
+    return { status: "created" as const, demoSession };
   });
+  if (result.status === "not_found") {
+    return NextResponse.json({ error: "Import batch not found." }, { status: 404 });
+  }
+  if (result.status === "linked") {
+    return NextResponse.json({ error: "This import has already been confirmed." }, { status: 409 });
+  }
+  if (result.status === "blocked") {
+    return NextResponse.json(
+      { error: result.block.error, code: result.block.code },
+      { status: result.block.status },
+    );
+  }
+  const { demoSession } = result;
 
   // TODO: Create DemoClubTest records (one per ImportClubSummary where includeInReport === true)
   // TODO: Create ClubTestMetrics for each DemoClubTest from ImportClubSummary averages

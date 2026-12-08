@@ -3,27 +3,23 @@ import { db } from "@/lib/db";
 import { getStaffSessionFromRequest } from "@/lib/auth/requireStaffSession";
 import { createGolfClientIfUnique } from "@/lib/imports/new-customer-review-store";
 import type { CustomerSyncAttempt } from "@/lib/ghl/attemptCustomerSync";
+import {
+  PURCHASE_REQUEST_VALUE_STATUSES,
+  toCanonicalPurchaseRequestStatus,
+} from "@/lib/purchase-request-status";
+import {
+  drainPurchaseRequestOpportunityValue,
+  enqueuePurchaseRequestOpportunityValue,
+} from "@/lib/ghl/purchaseRequestOpportunityValue";
 
 export const maxDuration = 60;
 // ── DELETE /api/staff/demo-sessions/[id] ─────────────────────────────────────
 //
 // Permanently deletes a DemoSession and all session-specific staged data.
 //
-// Cascade order (respects FK constraints):
-//   1. GhlSyncEvent          → references DemoSession
-//   2. ImportClubSummary     → references ImportBatch
-//   3. ImportRow             → references ImportBatch
-//   4. ImportBatch           → references DemoSession
-//   5. ClubTestMetrics       → references DemoClubTest
-//   6. DemoClubTest          → references DemoSession
-//   7. DemoSession           → root record deleted last
-//
-// SAFE: GolfClient is intentionally NOT deleted.
-//
-// TODO (finalized sessions): When a session is finalized and published to a
-// Swing Locker, additional cleanup will be needed (e.g. revoking the locker
-// URL, notifying GHL). For now, finalized sessions can still be hard-deleted
-// via this route.
+// Purchase requests and their items are deleted before club tests and the
+// session. Purchased or unrecognized request statuses block deletion.
+// GolfClient and GHL records are intentionally not deleted.
 
 export async function DELETE(
   req: NextRequest,
@@ -45,27 +41,53 @@ export async function DELETE(
     );
   }
 
-  // ── Verify session exists ────────────────────────────────────────────────────
-  const demoSession = await db.demoSession.findUnique({
-    where: { id: sessionId },
-    select: { id: true, status: true },
-  });
-  if (!demoSession) {
-    return NextResponse.json(
-      { error: "Demo session not found." },
-      { status: 404 },
-    );
+  let confirmation: unknown;
+  try {
+    confirmation = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Type DELETE to confirm fitting deletion." }, { status: 400 });
+  }
+  if (
+    !confirmation || typeof confirmation !== "object" ||
+    !("confirmation" in confirmation) || confirmation.confirmation !== "DELETE"
+  ) {
+    return NextResponse.json({ error: "Type DELETE to confirm fitting deletion." }, { status: 400 });
   }
 
   // ── Cascade delete inside a transaction ─────────────────────────────────────
+  let opportunityId: string | null;
   try {
-    await db.$transaction(async (tx) => {
-      // 1. GHL sync events
+    const result = await db.$transaction(async (tx) => {
+      const sessions = await tx.$queryRaw<{ id: number; ghlOpportunityId: string | null }[]>`
+        SELECT id, ghlOpportunityId FROM DemoSession WHERE id = ${sessionId} FOR UPDATE
+      `;
+      const demoSession = sessions[0];
+      if (!demoSession) return { status: "not_found" as const };
+
+      const requests = await tx.$queryRaw<{ id: number; status: string }[]>`
+        SELECT id, status FROM PurchaseRequest WHERE demoSessionId = ${sessionId} FOR UPDATE
+      `;
+      if (requests.some((request) => toCanonicalPurchaseRequestStatus(request.status) === "purchased")) {
+        return { status: "purchased" as const };
+      }
+      if (requests.some((request) => toCanonicalPurchaseRequestStatus(request.status) === null)) {
+        return { status: "unknown_status" as const };
+      }
+
+      const requestIds = requests.map((request) => request.id);
+      if (requestIds.length > 0) {
+        await tx.purchaseRequestItem.deleteMany({
+          where: { purchaseRequestId: { in: requestIds } },
+        });
+        await tx.purchaseRequest.deleteMany({
+          where: { id: { in: requestIds }, demoSessionId: sessionId },
+        });
+      }
+
       await tx.ghlSyncEvent.deleteMany({
         where: { demoSessionId: sessionId },
       });
 
-      // 2–4. Import staging data (batches → summaries + rows)
       const batches = await tx.importBatch.findMany({
         where: { demoSessionId: sessionId },
         select: { id: true },
@@ -83,7 +105,6 @@ export async function DELETE(
         });
       }
 
-      // 5–6. Finalized club data (ClubTestMetrics → DemoClubTest)
       const clubTests = await tx.demoClubTest.findMany({
         where: { demoSessionId: sessionId },
         select: { id: true },
@@ -98,9 +119,43 @@ export async function DELETE(
         });
       }
 
-      // 7. DemoSession — GolfClient is intentionally NOT deleted
+      let valueOpportunityId: string | null = null;
+      if (
+        demoSession.ghlOpportunityId &&
+        requests.some((request) =>
+          (PURCHASE_REQUEST_VALUE_STATUSES as readonly string[]).includes(request.status)
+        )
+      ) {
+        const remainingSessions = await tx.$queryRaw<{ id: number }[]>`
+          SELECT id FROM DemoSession
+          WHERE BINARY ghlOpportunityId = BINARY ${demoSession.ghlOpportunityId}
+            AND id <> ${sessionId}
+          LIMIT 1
+        `;
+        if (remainingSessions.length > 0) {
+          valueOpportunityId = await enqueuePurchaseRequestOpportunityValue(tx, sessionId);
+        }
+      }
+
       await tx.demoSession.delete({ where: { id: sessionId } });
+      return { status: "deleted" as const, opportunityId: valueOpportunityId };
     });
+    if (result.status === "not_found") {
+      return NextResponse.json({ error: "Demo session not found." }, { status: 404 });
+    }
+    if (result.status === "purchased") {
+      return NextResponse.json(
+        { error: "This fitting cannot be deleted because it has a Purchased purchase request. Review the purchase request before deleting the fitting." },
+        { status: 409 },
+      );
+    }
+    if (result.status === "unknown_status") {
+      return NextResponse.json(
+        { error: "This fitting cannot be deleted because a purchase request has an unrecognized status. Review the purchase request before deleting the fitting." },
+        { status: 409 },
+      );
+    }
+    opportunityId = result.opportunityId;
   } catch (err) {
     console.error("[DELETE /api/staff/demo-sessions/[id]]", err);
     return NextResponse.json(
@@ -109,7 +164,18 @@ export async function DELETE(
     );
   }
 
-  return NextResponse.json({ success: true });
+  const warnings: string[] = [];
+  if (opportunityId) {
+    try {
+      if (await drainPurchaseRequestOpportunityValue(opportunityId) === "queued") {
+        warnings.push("The GHL opportunity value update is queued; reconciliation may be required if the earlier attempt does not finish.");
+      }
+    } catch (error) {
+      console.error("[DELETE /api/staff/demo-sessions/[id]] Opportunity value sync failed:", error);
+      warnings.push("The fitting was deleted, but the GHL opportunity value could not be updated. Review the opportunity value and sync state before retrying.");
+    }
+  }
+  return NextResponse.json({ success: true, warnings });
 }
 
 // ── PATCH /api/staff/demo-sessions/[id] ──────────────────────────────────────

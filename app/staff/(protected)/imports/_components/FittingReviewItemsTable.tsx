@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DeleteBatchButton from "./DeleteBatchButton";
 import {
   getNeedsReviewImportUrl,
   getNeedsReviewSessionUrl,
@@ -112,12 +113,20 @@ export default function FittingReviewItemsTable({
                     {formatDate(batch.createdAt)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Link
-                      href={getNeedsReviewImportUrl(batch)}
-                      className="whitespace-nowrap rounded-sm font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      Continue Import →
-                    </Link>
+                    <div className="flex items-center justify-end gap-5">
+                      <Link
+                        href={getNeedsReviewImportUrl(batch)}
+                        className="whitespace-nowrap rounded-sm font-body text-xs font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        Continue Import →
+                      </Link>
+                      <DeleteBatchButton
+                        batchId={batch.id}
+                        fileName={batch.originalFileName ?? "Unnamed Upload"}
+                        uploadedDate={formatDate(batch.createdAt)}
+                        inProgress
+                      />
+                    </div>
                   </td>
                 </tr>
               );

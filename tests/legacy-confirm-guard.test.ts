@@ -22,8 +22,8 @@ test("the route checks the persisted batch (not the request) before any write", 
   assert.ok(source.indexOf("db.importBatch.findUnique") < guard);
   for (const write of [
     "createGolfClientIfUnique(db,",
-    "db.demoSession.create",
-    "db.importBatch.update",
+    "tx.demoSession.create",
+    "tx.importBatch.update",
   ]) {
     assert.ok(source.indexOf(write) > guard, `${write} must come after the guard`);
   }

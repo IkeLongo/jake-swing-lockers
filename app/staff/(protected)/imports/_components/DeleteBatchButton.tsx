@@ -9,6 +9,7 @@ interface Props {
   batchId: number;
   fileName: string;
   uploadedDate: string;
+  inProgress?: boolean;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -17,6 +18,7 @@ export default function DeleteBatchButton({
   batchId,
   fileName,
   uploadedDate,
+  inProgress = false,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -106,7 +108,7 @@ export default function DeleteBatchButton({
         type="button"
         onClick={openModal}
         aria-label="Delete upload"
-        className="flex items-center justify-center text-slate-300 hover:text-red-600 transition-colors"
+        className="flex items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -130,21 +132,21 @@ export default function DeleteBatchButton({
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           aria-modal="true"
           role="dialog"
-          aria-labelledby="delete-batch-modal-title"
+          aria-labelledby={`delete-batch-modal-title-${batchId}`}
           onClick={(e) => {
             if (e.target === overlayRef.current) closeModal();
           }}
         >
           {/* Backdrop */}
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div className="absolute inset-0 bg-foreground/50 backdrop-blur-sm" />
 
           {/* Panel */}
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
+          <div className="relative z-10 w-full max-w-md rounded-2xl bg-card text-card-foreground shadow-xl ring-1 ring-border">
             {/* Header */}
-            <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100">
+            <div className="flex items-start gap-3 border-b border-border px-6 py-5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-destructive/10">
                 <svg
-                  className="h-5 w-5 text-red-600"
+                  className="h-5 w-5 text-destructive"
                   viewBox="0 0 20 20"
                   fill="currentColor"
                   aria-hidden="true"
@@ -158,14 +160,13 @@ export default function DeleteBatchButton({
               </div>
               <div>
                 <h2
-                  id="delete-batch-modal-title"
-                  className="text-base font-semibold text-slate-900 font-heading"
+                  id={`delete-batch-modal-title-${batchId}`}
+                  className="font-heading text-base font-semibold text-foreground"
                 >
-                  Delete Legacy Upload?
+                  {inProgress ? "Delete Import?" : "Delete Legacy Upload?"}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500 font-body">
-                  You are about to permanently delete this upload and all its
-                  staged row data.
+                <p className="mt-1 font-body text-sm text-muted-foreground">
+                  The uploaded data and review progress will be permanently deleted.
                 </p>
               </div>
             </div>
@@ -173,28 +174,28 @@ export default function DeleteBatchButton({
             {/* Upload details */}
             <div className="px-6 py-5 space-y-3">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm font-body">
-                <dt className="font-semibold text-slate-500">File</dt>
-                <dd className="text-slate-900 break-all">{fileName}</dd>
-                <dt className="font-semibold text-slate-500">Uploaded</dt>
-                <dd className="text-slate-900">{uploadedDate}</dd>
+                <dt className="font-semibold text-muted-foreground">File</dt>
+                <dd className="text-foreground break-all">{fileName}</dd>
+                <dt className="font-semibold text-muted-foreground">Uploaded</dt>
+                <dd className="text-foreground">{uploadedDate}</dd>
               </dl>
 
-              <p className="text-xs text-slate-400 font-body pt-1">
+              <p className="pt-1 font-body text-xs text-muted-foreground">
                 This action cannot be undone.
               </p>
 
               {/* Typed confirmation */}
               <div className="pt-1">
                 <label
-                  htmlFor="delete-batch-confirm-input"
-                  className="block text-sm font-semibold text-slate-700 font-body mb-1.5"
+                  htmlFor={`delete-batch-confirm-input-${batchId}`}
+                  className="mb-1.5 block font-body text-sm font-semibold text-foreground"
                 >
                   To confirm, type{" "}
-                  <span className="font-mono text-red-600">DELETE</span>
+                  <span className="font-mono text-destructive">DELETE</span>
                 </label>
                 <input
                   ref={inputRef}
-                  id="delete-batch-confirm-input"
+                  id={`delete-batch-confirm-input-${batchId}`}
                   type="text"
                   value={confirmInput}
                   onChange={(e) => {
@@ -208,22 +209,22 @@ export default function DeleteBatchButton({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="DELETE"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-mono text-slate-900 placeholder-slate-300 shadow-xs outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-100 disabled:bg-slate-50 disabled:text-slate-400"
+                  className="w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground shadow-xs outline-none transition placeholder:text-muted-foreground/50 focus:border-destructive focus:ring-2 focus:ring-destructive/20 disabled:bg-muted disabled:text-muted-foreground"
                 />
               </div>
 
               {error && (
-                <p className="text-sm text-red-600 font-body">{error}</p>
+                <p className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 font-body text-sm text-destructive" role="alert">{error}</p>
               )}
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+            <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">
               <button
                 type="button"
                 onClick={closeModal}
                 disabled={loading}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors disabled:opacity-50 font-body"
+                className="rounded-lg border border-border bg-card px-4 py-2 font-body text-sm font-semibold text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -231,7 +232,8 @@ export default function DeleteBatchButton({
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={!canConfirm}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-red-700 transition-colors disabled:cursor-not-allowed disabled:opacity-40 font-body"
+                aria-busy={loading}
+                className="rounded-lg bg-destructive px-4 py-2 font-body text-sm font-semibold text-destructive-foreground shadow-xs transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-foreground disabled:shadow-none disabled:opacity-100 disabled:hover:bg-muted"
               >
                 {loading ? "Deleting…" : "Delete Upload"}
               </button>

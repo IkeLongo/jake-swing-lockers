@@ -34,6 +34,7 @@ export default function DeleteSessionButton({
   const [confirmInput, setConfirmInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletedWarning, setDeletedWarning] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
@@ -45,6 +46,7 @@ export default function DeleteSessionButton({
   const openModal = () => {
     setConfirmInput("");
     setError(null);
+    setDeletedWarning(null);
     setOpen(true);
   };
 
@@ -53,7 +55,9 @@ export default function DeleteSessionButton({
     setOpen(false);
     setConfirmInput("");
     setError(null);
-  }, [loading]);
+    if (deletedWarning) router.refresh();
+    setDeletedWarning(null);
+  }, [deletedWarning, loading, router]);
 
   // Auto-focus input when modal opens
   useEffect(() => {
@@ -96,6 +100,8 @@ export default function DeleteSessionButton({
     try {
       const res = await fetch(`/api/staff/demo-sessions/${sessionId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: confirmInput }),
       });
 
       if (!res.ok) {
@@ -105,7 +111,22 @@ export default function DeleteSessionButton({
         return;
       }
 
-      // Success: close modal and refresh server component data
+      const data: unknown = await res.json().catch(() => null);
+      if (
+        !data || typeof data !== "object" || !("warnings" in data) ||
+        !Array.isArray(data.warnings) ||
+        !data.warnings.every((warning: unknown) => typeof warning === "string")
+      ) {
+        setDeletedWarning("The fitting was deleted, but the result could not be read. Review the fitting and opportunity.");
+        setLoading(false);
+        return;
+      }
+      if (data.warnings.length > 0) {
+        setDeletedWarning(data.warnings.join(" "));
+        setLoading(false);
+        return;
+      }
+
       setOpen(false);
       router.refresh();
     } catch {
@@ -179,10 +200,12 @@ export default function DeleteSessionButton({
                   id="delete-modal-title"
                   className="font-heading text-base font-semibold text-foreground"
                 >
-                  Delete Fitting?
+                  {deletedWarning ? "Fitting Deleted" : "Delete Fitting?"}
                 </h2>
                 <p className="mt-1 font-body text-sm text-muted-foreground">
-                  Deleting this fitting removes its associated staged import data.
+                  {deletedWarning
+                    ? "The fitting was deleted."
+                    : "Deleting this fitting removes its associated staged import data."}
                 </p>
               </div>
             </div>
@@ -212,8 +235,7 @@ export default function DeleteSessionButton({
                 </dd>
               </dl>
 
-              {/* Extra warning for finalized sessions */}
-              {isFinalized && (
+              {!deletedWarning && isFinalized && (
                 <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3">
                   <p className="font-body text-sm font-semibold text-destructive">
                     The finalized club results shown in the Swing Locker will also be
@@ -222,12 +244,19 @@ export default function DeleteSessionButton({
                 </div>
               )}
 
-              <p className="pt-1 font-body text-xs text-muted-foreground">
-                This action cannot be undone. The customer profile will be preserved.
-              </p>
+              {!deletedWarning && (
+                <>
+                  <p className="font-body text-sm font-semibold text-destructive">
+                    Any associated purchase requests and their items will also be permanently deleted.
+                    Fittings with Purchased requests cannot be deleted.
+                  </p>
+                  <p className="pt-1 font-body text-xs text-muted-foreground">
+                    This action cannot be undone. The customer profile will be preserved.
+                  </p>
+                </>
+              )}
 
-              {/* Typed confirmation */}
-              <div className="pt-1">
+              {!deletedWarning && <div className="pt-1">
                 <label
                   htmlFor="delete-confirm-input"
                   className="mb-1.5 block font-body text-sm font-semibold text-foreground"
@@ -253,7 +282,13 @@ export default function DeleteSessionButton({
                   placeholder="DELETE"
                   className="w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground shadow-xs outline-none transition placeholder:text-muted-foreground/50 focus:border-destructive focus:ring-2 focus:ring-destructive/20 disabled:bg-muted disabled:text-muted-foreground"
                 />
-              </div>
+              </div>}
+
+              {deletedWarning && (
+                <p className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 font-body text-sm text-destructive" role="alert">
+                  {deletedWarning}
+                </p>
+              )}
 
               {/* Error */}
               {error && (
@@ -274,9 +309,9 @@ export default function DeleteSessionButton({
                 disabled={loading}
                 className="rounded-lg border border-border bg-card px-4 py-2 font-body text-sm font-semibold text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Cancel
+                {deletedWarning ? "Close" : "Cancel"}
               </button>
-              <button
+              {!deletedWarning && <button
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={!canConfirm}
@@ -284,7 +319,7 @@ export default function DeleteSessionButton({
                 className="rounded-lg bg-destructive px-4 py-2 font-body text-sm font-semibold text-destructive-foreground shadow-xs transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-foreground disabled:shadow-none disabled:opacity-100 disabled:hover:bg-muted"
               >
                 {loading ? "Deleting…" : "Delete Fitting"}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
