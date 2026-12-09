@@ -115,6 +115,7 @@ interface Calls {
   createOpportunity: number;
   validate: number;
   fields: number;
+  fieldValues: { id: string; value: string }[];
   tags: number;
   notes: { sessionId: number; opportunityId: string; body: string }[];
   order: string[];
@@ -131,6 +132,7 @@ function harness(batch: StagedSyncBatch) {
     createOpportunity: 0,
     validate: 0,
     fields: 0,
+    fieldValues: [],
     tags: 0,
     notes: [],
     order: [],
@@ -223,8 +225,9 @@ function harness(batch: StagedSyncBatch) {
         return created;
       })();
     },
-    updateContactCustomFields: async () => {
+    updateContactCustomFields: async (_id, fields) => {
       calls.fields++;
+      calls.fieldValues = fields;
       calls.order.push("fields");
       if (opts.failAt === "fields") throw new Error("fields failed");
       if (opts.failAt === "fields-rejected") throw new GhlApiError(429, "Too Many Requests", "");
@@ -400,6 +403,9 @@ test("contact and opportunity IDs are persisted before later steps", async () =>
   const h = harness(makeBatch());
   await syncStagedFittingToGHL(h.deps, 1);
   assert.deepEqual(h.calls.order, ["saveOpp", "fields", "tagMarker"]);
+  assert.ok(h.calls.fieldValues.some((field) =>
+    field.id === "cf-url" && field.value === "https://app.test/swing-locker/tok"
+  ));
   assert.deepEqual(h.calls.notes, [{
     sessionId: 7,
     opportunityId: "opp-1",

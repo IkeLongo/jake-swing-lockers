@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextProxy } from "next/server";
 import type { NextRequest } from "next/server";
+import { getAppUrl } from "@/lib/url/getAppBaseUrl";
 import {
   STAFF_SESSION_COOKIE,
   verifyStaffSessionToken,
@@ -71,7 +72,7 @@ export const proxy: NextProxy = (request) => {
   if (pathname === SWING_LOCKER_LOGIN_PATH) {
     if (hasValidSwingLockerSession(request)) {
       return NextResponse.redirect(
-        new URL(SWING_LOCKER_DASHBOARD_PATH, request.url),
+        getAppUrl(SWING_LOCKER_DASHBOARD_PATH),
       );
     }
     return NextResponse.next();
@@ -84,7 +85,7 @@ export const proxy: NextProxy = (request) => {
     pathname.startsWith(SWING_LOCKER_DASHBOARD_PATH + "/")
   ) {
     if (!hasValidSwingLockerSession(request)) {
-      const loginUrl = new URL(SWING_LOCKER_LOGIN_PATH, request.url);
+      const loginUrl = new URL(getAppUrl(SWING_LOCKER_LOGIN_PATH));
       loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);
     }

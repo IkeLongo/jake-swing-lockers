@@ -6,6 +6,8 @@ import {
 } from "@/lib/ghl/deliverPurchaseRequestEmails";
 import type { PurchaseRequestDetail } from "@/lib/queries/purchase-requests";
 
+process.env.APP_BASE_URL = "https://app.example.test/";
+
 const requestDetail: PurchaseRequestDetail = {
   id: 42,
   status: "new_request",
@@ -87,7 +89,7 @@ test("sends customer and internal notifications with owner name and staff link",
   const internalMessages = messages.slice(1);
   for (const message of internalMessages) {
     assert.match(message.message, /Assigned staff: Jamie Smith/);
-    assert.match(message.message, /\/staff\/purchase-requests\/42/);
+    assert.match(message.message, /https:\/\/app\.example\.test\/staff\/purchase-requests\/42/);
     assert.doesNotMatch(message.message, /PRIVATE staff follow-up/);
   }
   assert.match(messages[0]!.message, /Customer-provided note/);
@@ -209,4 +211,20 @@ test("updated notifications preserve customer email and notify both internal rec
   assert.match(messages[0]!.subject, /has been updated/);
   assert.equal(messages[0]!.emailTo, "customer@example.com");
   assert.ok(messages.slice(1).every((message) => message.subject.startsWith("Updated purchase request")));
+});
+
+test("invalid URL configuration prevents the internal email, not the customer confirmation", async (t) => {
+  const original = process.env.APP_BASE_URL;
+  t.after(() => {
+    if (original === undefined) delete process.env.APP_BASE_URL;
+    else process.env.APP_BASE_URL = original;
+  });
+  t.mock.method(console, "error", () => {});
+  process.env.APP_BASE_URL = "not-a-url";
+  const { deliver, messages } = makeDelivery();
+  const result = await deliver(42);
+  assert.equal(result.customerDelivered, true);
+  assert.equal(result.internalDelivered, false);
+  assert.match(result.internalError ?? "", /APP_BASE_URL/);
+  assert.deepEqual(messages.map((message) => message.emailTo), ["customer@example.com"]);
 });

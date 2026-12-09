@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/app/generated/prisma/client";
 import { GhlDuplicateContactError, isDefiniteGhlNoMutation } from "./client";
 import { updateContactCustomFields } from "./contacts";
+import { getAppBaseUrl } from "@/lib/url/getAppBaseUrl";
 import { createFittingNote, validateFittingNoteConfiguration } from "./fittingNotes";
 import {
   ContactNeedsReviewError,
@@ -1082,7 +1083,6 @@ export function createPrismaStagedSyncDeps(
     },
 
     now: () => new Date(),
-    appBaseUrl: () =>
-      process.env.APP_BASE_URL ?? "https://jlgolfsales.rivercitycreatives.com",
+    appBaseUrl: getAppBaseUrl,
   };
 }

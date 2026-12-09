@@ -13,6 +13,7 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     "GHL_SWINGLOCKER_PIPELINE_ID", "GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID",
     "GHL_CUSTOMER_CONTACT_SYNC_ENABLED",
     "GHL_FITTING_NOTE_AUTHOR_USER_ID",
+    "APP_BASE_URL", "GHL_SWINGLOCKER_CF_SWING_LOCKER_URL", "NODE_ENV",
   ] as const;
   const env = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   Object.assign(process.env, {
@@ -23,12 +24,14 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     GHL_SWINGLOCKER_STAGE_DEMO_SUBMITTED_ID: "stage",
     GHL_CUSTOMER_CONTACT_SYNC_ENABLED: "false",
     GHL_FITTING_NOTE_AUTHOR_USER_ID: "author",
+    APP_BASE_URL: "https://app.example.test/",
+    GHL_SWINGLOCKER_CF_SWING_LOCKER_URL: "locker-field",
   });
   after(() => {
     globalThis.fetch = originalFetch;
     for (const key of keys) {
       if (env[key] === undefined) delete process.env[key];
-      else process.env[key] = env[key];
+      else Reflect.set(process.env, key, env[key]);
     }
     if (originalPrisma) Object.defineProperty(globalThis, "prisma", originalPrisma);
     else Reflect.deleteProperty(globalThis, "prisma");
@@ -180,6 +183,7 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   let contactStarted: (() => void) | null = null;
   const calls: string[] = [];
   const noteBodies: string[] = [];
+  const fieldUpdates: { id: string; value: string }[][] = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
@@ -197,7 +201,11 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
       if (contactGate) await contactGate;
       return Response.json({ contact });
     }
-    if (url.pathname === "/contacts/contact" && method === "PUT") return Response.json({ contact });
+    if (url.pathname === "/contacts/contact" && method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as { customFields?: { id: string; value: string }[] };
+      if (body.customFields) fieldUpdates.push(body.customFields);
+      return Response.json({ contact });
+    }
     if (url.pathname === "/opportunities/opp" && method === "GET") {
       return Response.json({
         opportunity: {
@@ -251,7 +259,23 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
     session.ghlLockerReadyTagAddedAt = null;
     calls.length = 0;
     noteBodies.length = 0;
+    fieldUpdates.length = 0;
   };
+
+  reset();
+  Object.assign(process.env, { NODE_ENV: "production", APP_BASE_URL: "http://localhost:3000" });
+  const badLegacyUrl = await syncGolfDemoToGHL(7);
+  assert.equal(badLegacyUrl.success, false);
+  assert.match(badLegacyUrl.error ?? "", /APP_BASE_URL/);
+  assert.equal(calls.length, 0);
+  reset();
+  session.ghlOpportunityId = "opp";
+  const badStagedUrl = await runStaged();
+  assert.match((await badStagedUrl.json()).error, /APP_BASE_URL/);
+  assert.equal(calls.length, 0);
+  if (env.NODE_ENV === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+  else Object.assign(process.env, { NODE_ENV: env.NODE_ENV });
+  process.env.APP_BASE_URL = "https://app.example.test/";
 
   for (const marker of [
     { fittingClaim: { token: "interrupted" } },
@@ -355,6 +379,9 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   mode = "success";
   session.importBatches = [{ id: 55, status: "finalized", createdAt: new Date("2026-05-09T15:00:00Z") }];
   assert.equal((await syncGolfDemoToGHL(7)).success, true);
+  assert.ok(fieldUpdates.some((fields) => fields.some((field) =>
+    field.id === "locker-field" && field.value === "https://app.example.test/swing-locker/token"
+  )));
   assert.deepEqual(session.ghlSyncState, { version: 1, fittingNote: { status: "created", opportunityId: "opp", noteId: "note" } });
   assert.match(noteBodies[0], /Upload Date: 2026-05-09/);
   assert.match(noteBodies[0], /\/staff\/imports\/55\/map/);
@@ -377,6 +404,9 @@ test("legacy and staged entry points keep uncertain claims and release safe outc
   const success = await runStaged();
   assert.equal(success.status, 200);
   assert.equal((await success.json()).status, "synced");
+  assert.ok(fieldUpdates.some((fields) => fields.some((field) =>
+    field.id === "locker-field" && field.value === "https://app.example.test/swing-locker/token"
+  )));
   assert.deepEqual(session.ghlSyncState, { version: 1, fittingNote: { status: "created", opportunityId: "opp", noteId: "note" } });
 
   reset();

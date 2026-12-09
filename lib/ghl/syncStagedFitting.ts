@@ -323,6 +323,7 @@ export async function syncStagedFittingToGHL(
 
   let ghlContactId: string | null = null;
   try {
+    const appBaseUrl = deps.appBaseUrl();
     deps.validateFittingNoteConfiguration();
     if (
       (batch.customerResolution === "existing" &&
@@ -343,7 +344,7 @@ export async function syncStagedFittingToGHL(
     await deps.verifyApprovedContact(ghlContactId, client.id);
 
     const summaries = buildGolfDemoSummaries(session);
-    const lockerUrl = `${deps.appBaseUrl()}/swing-locker/${session.lockerToken}`;
+    const lockerUrl = `${appBaseUrl}/swing-locker/${session.lockerToken}`;
 
     // 2. Opportunity.
     let ghlOpportunityId: string;
@@ -400,7 +401,7 @@ export async function syncStagedFittingToGHL(
     await deps.ensureFittingNote(
       session.id,
       ghlOpportunityId,
-      buildFittingNote(session, deps.appBaseUrl(), session.importBatches, batch.id),
+      buildFittingNote(session, appBaseUrl, session.importBatches, batch.id),
     );
 
     // 6. Final status + event log.

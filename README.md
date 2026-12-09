@@ -20,6 +20,42 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Application URLs and Swing Locker access
+
+Set `APP_BASE_URL` to the canonical application origin for each deployment.
+In Vercel, open the project **Settings > Environment Variables**, set the
+Production value to the actual public HTTPS origin (for example,
+`https://your-production-domain`), and redeploy. Production builds, including
+Vercel Preview deployments, require an absolute HTTPS URL with a non-local
+host. Set a suitable HTTPS value for Preview as well. For `next dev`, set
+`APP_BASE_URL=http://localhost:3000` in `.env.development.local`. Missing or
+invalid configuration prevents application-generated external links instead of
+falling back to another domain or a relative URL.
+
+The Swing Locker access email is sent by a GHL workflow, not rendered by the
+application, so its general login link must be configured separately:
+
+1. In the Swing Locker GHL subaccount, open **Settings > Custom Values** and
+   choose **+ Add Custom Value**. Name it `Swing Locker Login URL`, set its
+   value to the same Production `APP_BASE_URL` followed by
+   `/swing-locker/login` (without a double slash), and save it.
+2. Copy the merge field GHL displays for that value. Open the access workflow
+   triggered by `GHL_TAG_SWING_LOCKER_ACCESS_EMAIL` (default
+   `golf-demo:locker-sent`), edit its email button link, and replace the old
+   URL with the copied Custom Value merge field using the editor's picker.
+   Save and publish the workflow/template.
+3. Preview and verify the resolved button URL points to the production HTTPS
+   login page. Check workflow re-entry/tag behavior before a controlled test;
+   resending from the app only reapplies the tag and does not guarantee delivery.
+
+GHL Custom Values are managed separately from Vercel: update both when the
+domain changes. Keep the existing customer-specific Swing Locker URL contact
+field unchanged; it contains a tokenized fitting link, not the general login
+URL. Existing stored field values are not refreshed by sending or resending
+access and are not automatically backfilled when `APP_BASE_URL` changes. Review
+stale values and existing fitting-sync reconciliation safeguards before any
+corrective CRM operation. Already-sent emails cannot be changed.
+
 ## Fitting History
 
 Staff can delete unlinked imports from Fittings in Progress. This permanently

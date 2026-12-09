@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getAppBaseUrl } from "@/lib/url/getAppBaseUrl";
 import {
   upsertContact,
   updateContactCustomFields,
@@ -94,14 +95,13 @@ async function syncGolfDemoClaimed(
     return { success: false, error: FITTING_RECONCILIATION_MESSAGE, requiresReconciliation: true };
   }
   const customerContactSyncEnabled = isCustomerContactSyncEnabled();
-  const appUrl = process.env.APP_BASE_URL ?? "https://jlgolfsales.rivercitycreatives.com";
-  const lockerUrl = `${appUrl}/swing-locker/${session.lockerToken}`;
-
   // Track the resolved contact ID so the catch block can preserve it
   let resolvedGhlContactId: string | undefined;
   let uncertain = false;
 
   try {
+    const appUrl = getAppBaseUrl();
+    const lockerUrl = `${appUrl}/swing-locker/${session.lockerToken}`;
     validateFittingNoteConfiguration();
     // ── 2. Upsert GHL contact ───────────────────────────────────────────────
     let resolution: ContactResolution;
